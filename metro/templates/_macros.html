@@ -1,0 +1,29 @@
+{% from '_icons.html' import icon %}
+
+{% macro due_tag(days) -%}
+  {%- set cls = 'late' if days is not none and days < 0 else 'soon' if days is not none and days <= 2 else '' -%}
+  <span class="tag {{ cls }}">{{ days | rel }}</span>
+{%- endmacro %}
+
+{% macro made_by(who) -%}
+  {%- if who == 'ai' %}<span class="tag ai" title="Made by the local AI">{{ icon('bot', 'sm') }} AI</span>
+  {%- elif who == 'you' %}<span class="tag">Yours</span>
+  {%- else %}<span class="tag" title="Made by simple rules (the AI was not available)">Rules</span>{% endif -%}
+{%- endmacro %}
+
+{% macro tick(action, on=False, title='') -%}
+  <form class="inline" method="post" action="{{ action }}"><button class="check {{ 'on' if on }}" title="{{ title }}" aria-label="{{ title }}" aria-pressed="{{ 'true' if on else 'false' }}">{{ icon('check') }}</button></form>
+{%- endmacro %}
+
+{% macro lesson_row(l) -%}
+  <li>
+    <span class="time">{{ l.start | when('%H:%M') }} – {{ l.end | when('%H:%M') }}</span>
+    <span class="grow"><a href="{{ url_for('main.course', code=l.code.split('-')[0]) }}">{{ l.title }}</a>
+      <span class="sub">{{ l.location or 'No room' }}{% if l.online %} · online{% endif %} · <span class="code">{{ l.code }}</span></span></span>
+    {% if l.note %}<span class="tag soon">{{ l.note }}</span>{% endif %}
+  </li>
+{%- endmacro %}
+
+{% macro empty(text, ic='check') -%}
+  <p class="empty">{{ icon(ic, 'sm') }} {{ text }}</p>
+{%- endmacro %}

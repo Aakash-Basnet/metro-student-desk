@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import due_tag, made_by, tick, empty %}
+{% from '_icons.html' import icon %}
+{% block title %}Assignments{% endblock %}
+{% block heading %}Assignments{% endblock %}
+{% block intro %}<p>All your assignments by deadline, each with a step-by-step plan.</p>{% endblock %}
+{% block actions %}
+  <form method="post" action="{{ url_for('main.sync_now') }}"><button>{{ icon('refresh', 'sm') }} Sync now</button></form>
+{% endblock %}
+{% block body %}
+{% if found %}
+  <div class="flash"><span class="grow">{{ found }}</span>
+    <form class="inline" method="post" action="{{ url_for('main.found_dismiss') }}"><button class="small">OK</button></form></div>
+{% endif %}
+
+{% set titles = {'late': ('Late', 'alert', 'cat-late'), 'soon': ('Due in 2 days', 'clock', 'cat-due'), 'week': ('This week', 'calendar', 'cat-due'),
+                 'later': ('Later', 'ahead', 'cat-plain'), 'none': ('No deadline', 'assignments', 'cat-plain')} %}
+{# the top line: every group with its count, a click away #}
+<nav class="jump" aria-label="Groups">
+  {% for key in ['late', 'soon', 'week', 'later', 'none'] if groups[key] %}
+    <a class="{{ titles[key][2] }}" href="#{{ key }}"><span class="dot"></span>{{ titles[key][0] }} <b>{{ groups[key] | length }}</b></a>
+  {% endfor %}
+  {% if exams %}<a class="cat-exam" href="#exams"><span class="dot"></span>Exams <b>{{ exams | length }}</b></a>{% endif %}
+  <a class="cat-learn" href="#done"><span class="dot"></span>Handed in <b>{{ done | length }}</b></a>
+</nav>
+
+<div class="stack">
+{% if exams %}
+<section class="card cat-exam" id="exams">
+  <div class="card-head"><div class="title">{{ icon('flag') }}<div><span class="eyebrow">Exams</span><h2>Coming exams <small>{{ exams | length }}</small></h2></div></div></div>
+  <div class="exams">{% for e in exams %}
+    <div class="exam"><span class="big">{{ e.days_left }}</span> <small>days left</small><br>
+      <strong>{{ e.title }}</strong><span class="sub">{{ e.code }} · {{ e.at | when }}{% if e.place %} · {{ e.place }}{% endif %}</span></div>
+  {% endfor %}</div>
+</section>
+{% endif %}
+
+{% set ns = namespace(any=False) %}
+{% for key in ['late', 'soon', 'week', 'later', 'none'] %}
+  {% if groups[key] %}
+  {% set ns.any = True %}
+  <section class="card {{ titles[key][2] }}" id="{{ key }}">
+    <div class="card-head"><div class="title">{{ icon(titles[key][1]) }}<div><span class="eyebrow">Deadlines</span><h2>{{ titles[key][0] }} <small>{{ groups[key] | length }}</small></h2></div></div></div>
+    {% for a in groups[key] %}
+      {% set plan = plans.get(a.id, []) %}
+      {% set steps = plan | selectattr('kind', 'equalto', 'step') | list %}
+      <div class="a-row" id="a-{{ a.id }}">
+        {{ tick(url_for('main.assignment_done', aid=a.id), False, 'Mark as handed in') }}
+        <div>
+          <div class="a-title">{% if a.url %}<a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.title }}</a>{% else %}{{ a.title }}{% endif %}</div>
+          {% if a.description %}<span class="sub clamp2">{{ a.description }}</span>{% endif %}
+        </div>
+        <div class="a-course"><a href="{{ url_for('main.course', code=a.course_code) }}">{{ a.course_name or a.course_code }}</a><span class="sub code">{{ a.course_code }}</span></div>
+        <div class="a-due">{{ a.due | when if a.due else '—' }}<br>{{ due_tag(a.days_left) }}</div>
+        {% if steps or (a.due and a.days_left is not none and a.days_left >= 0) %}
+        <div class="plan">
+          <div class="plan-head">
+            <span class="grow">{% if steps %}Plan · {{ steps | selectattr('done') | list | length }} of {{ steps | length }} steps done{% else %}No plan yet{% endif %}</span>
+            {% if steps %}{{ made_by(steps[0].made_by) }}{% endif %}
+            {% if a.due and a.days_left is not none and a.days_left >= 0 %}
+              <form class="inline" method="post" action="{{ url_for('main.assignment_plan', aid=a.id) }}">
+                <button class="small">{{ icon('bot', 'sm') }} {{ 'Plan again' if steps else 'Plan with AI' }}</button></form>
+            {% endif %}
+          </div>
+          {% for t in steps %}
+            <div class="step {{ 'done' if t.done }}">
+              {{ tick(url_for('main.task_done', tid=t.id), t.done, 'Step done') }}
+              <span class="when">{{ t.on_date | day }}</span>
+              <span class="what grow">{{ t.title }}</span>
+              <span class="tag">{{ t.minutes }} min</span>
+            </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+{% endfor %}
+{% if not ns.any %}
+  <section class="card">{{ empty('No open assignments. Connect Moodle in Settings to bring them in.') }}</section>
+{% endif %}
+
+<section class="card cat-learn" id="done">
+  <div class="card-head"><div class="title">{{ icon('check') }}<div><span class="eyebrow">Done</span><h2>Handed in <small>{{ done | length }}</small></h2></div></div></div>
+  {% if done %}
+  <ul class="rows">
+    {% for a in done %}
+      <li id="a-{{ a.id }}">{{ tick(url_for('main.assignment_open', aid=a.id), True, 'Not handed in after all') }}
+        <span class="grow">{{ a.title }} <span class="sub">{{ a.course_name or a.course_code }}</span></span>
+        {% if a.found_handed_in %}<span class="tag ok">found handed in</span>{% endif %}
+        {% if a.site_status == 'graded' %}<span class="tag ok">graded{% if a.grade %}: {{ a.grade }}{% endif %}</span>{% endif %}
+        <span class="muted nowrap">{{ a.due | when if a.due else '' }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}{{ empty('Nothing handed in yet.') }}{% endif %}
+</section>
+</div>
+{% endblock %}

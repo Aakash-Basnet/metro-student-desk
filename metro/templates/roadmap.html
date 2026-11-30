@@ -1,0 +1,156 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+{% block title %}{{ r.title }}{% endblock %}
+{% block heading %}{{ r.title }}{% endblock %}
+{% block intro %}<p><span class="code">{{ r.course_code }}</span>{% if r.description %} · {{ r.description }}{% endif %}</p>{% endblock %}
+{% block actions %}
+  {% if r.status == 'ready' %}
+  <form method="post" action="{{ url_for('main.roadmap_relink', rid=r.id) }}"
+        onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').lastChild.textContent = ' Working it out… (about 30 s)'">
+    <button title="The local AI works out which topics build on which">{{ icon('roadmap', 'sm') }} Work out the links</button></form>
+  {% endif %}
+  {% if r.status != 'building' %}
+  <form method="post" action="{{ url_for('main.roadmap_delete', rid=r.id) }}" onsubmit="return confirm('Delete this roadmap?')">
+    <button class="danger">{{ icon('trash', 'sm') }} Delete</button></form>
+  {% endif %}
+{% endblock %}
+{% block body %}
+{% if r.status == 'building' %}
+  <section class="card cat-study" id="building" data-url="{{ url_for('main.roadmap_status', rid=r.id) }}">
+    <div class="card-head"><div class="title">{{ icon('bot') }}<h2>Building with the local AI</h2></div></div>
+    <p>Step: <strong id="progress">{{ r.progress }}</strong></p>
+    <p class="muted">Built stage by stage. You can leave this page.</p>
+  </section>
+{% elif r.status == 'failed' %}
+  <section class="card cat-late"><div class="card-head"><div class="title">{{ icon('alert') }}<h2>The build failed</h2></div></div><p>{{ r.error }}</p></section>
+{% else %}
+  <section class="card cat-study" style="margin-bottom:20px">
+    <div class="grid g3">
+      <div class="stat"><span class="ic-box ok">{{ icon('check') }}</span><span><span class="value">{{ done }} / {{ total }}</span><span class="label">topics done</span></span></div>
+      <div class="stat"><span class="ic-box">{{ icon('clock') }}</span><span><span class="value">{{ weeks_left }}</span><span class="label">weeks left at {{ r.hours_week }} h a week</span></span></div>
+      <div class="stat"><span class="ic-box exam">{{ icon('roadmap') }}</span><span><span class="value">{{ waves | length }}</span><span class="label">stages</span></span></div>
+    </div>
+    <div class="progress-line" style="margin-top:14px"><span style="width:{{ (done / total * 100) | round if total else 0 }}%"></span></div>
+  </section>
+
+  {# two views: the list (stage by stage, the normal flow) and the tree (the flow map to the goal) #}
+  <div class="view-tabs" role="tablist">
+    <button type="button" role="tab" data-view="list">{{ icon('assignments', 'sm') }} List</button>
+    <button type="button" role="tab" data-view="tree" {{ 'disabled' if not graph }}>{{ icon('roadmap', 'sm') }} Tree</button>
+  </div>
+
+  {% if graph %}
+  {# the tree: stages left to right, an arrow from each topic to the topics it unlocks, the final goal at the end #}
+  <section class="card cat-study view" data-view="tree" style="margin-bottom:20px">
+    <div class="card-head"><div class="title">{{ icon('roadmap') }}<div><span class="eyebrow">The path</span><h2>How the topics build on each other</h2></div></div>
+      <div class="legend"><span class="lg done">Done</span><span class="lg open">Ready to start</span><span class="lg locked">{{ icon('lock', 'sm') }} Locked</span></div></div>
+    <p class="hint" style="margin:0 0 8px">Point at a topic to see what it needs and what it unlocks.</p>
+    <div class="tree-scroll">
+      <div class="tree" style="width:{{ graph.width }}px;height:{{ graph.height }}px">
+        <svg width="{{ graph.width }}" height="{{ graph.height }}" aria-hidden="true">
+          <defs>{% for st in ['open', 'done', 'locked', 'goal'] %}
+            <marker id="arrow-{{ st }}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" class="arrow {{ st }}"/></marker>{% endfor %}</defs>
+          {% for e in graph.edges %}<path d="{{ e.d }}" class="edge {{ e.state }}" data-from="{{ e['from'] }}" data-to="{{ e.to }}" marker-end="url(#arrow-{{ e.state }})"/>{% endfor %}
+        </svg>
+        {% for c in graph.columns %}<div class="tree-col" style="left:{{ c.x }}px">{{ c.label }}</div>{% endfor %}
+        {% for n in graph.nodes %}
+          <a class="tnode {{ n.state }}" href="#t{{ n.id }}" data-pos="{{ n.pos }}" style="left:{{ n.x }}px;top:{{ n.y }}px;width:{{ graph.node_w }}px;height:{{ graph.node_h }}px"
+             title="{{ n.title }}">
+            {% if n.state == 'locked' %}{{ icon('lock', 'sm') }}{% elif n.state == 'done' %}{{ icon('check', 'sm') }}{% else %}<span class="pos">{{ n.pos }}</span>{% endif %}
+            <span>{{ n.title }}</span></a>
+        {% endfor %}
+        <div class="tnode goal {{ 'done' if graph.goal.reached }}" data-pos="goal" style="left:{{ graph.goal.x }}px;top:{{ graph.goal.y }}px;width:{{ graph.node_w }}px;min-height:{{ graph.node_h }}px">
+          {{ icon('flag', 'sm') }}<span><b>Goal</b> {{ graph.goal.text or 'Finish the course' }}</span></div>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  <div class="view" data-view="list">
+  {% for (wave, wave_title), topics in waves.items() %}
+    <div class="wave">
+      <div class="wave-head"><span class="n">Stage {{ wave }}</span><h2>{{ wave_title }}</h2>
+        <small>{{ topics | selectattr('done') | list | length }} of {{ topics | length }} done</small></div>
+      {% for t in topics %}
+        <div class="topic {{ 'done' if t.done }} {{ 'locked' if t.locked }}" id="t{{ t.id }}">
+          {% if t.locked %}
+            <span class="lock-box" title="Locked">{{ icon('lock', 'sm') }}</span>
+          {% else %}
+          <form class="inline" method="post" action="{{ url_for('main.roadmap_topic', rid=r.id, tid=t.id) }}">
+            <button class="check {{ 'on' if t.done }}" title="Topic done" aria-label="Topic done">{{ icon('check') }}</button></form>
+          {% endif %}
+          <div class="grow"><strong>{{ t.title }}</strong> <span class="tag">{{ t.minutes }} min</span>
+            {% if t.locked %}<span class="needs">First: {{ t.missing | join(', ') }}</span>
+            {% elif t.needs %}<span class="needs muted">Builds on: {{ t.needs | join(', ') }}</span>{% endif %}
+            <ul>
+              {% for o in t.outcomes %}
+                <li class="{{ 'on' if o.done }}">{% if not t.locked %}<form class="inline" method="post" action="{{ url_for('main.roadmap_topic', rid=r.id, tid=t.id) }}">
+                  <input type="hidden" name="outcome" value="{{ loop.index0 }}">
+                  <button class="check {{ 'on' if o.done }}" title="Outcome done" aria-label="Outcome done">{{ icon('check') }}</button></form>{% endif %}
+                  <span>{{ o.text }}</span></li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  // the tree: pointing at a topic lights up what it needs (lines in) and what it unlocks (lines out); the rest dims
+  (function () {
+    const tree = document.querySelector('.tree');
+    if (!tree) return;
+    const edges = [...tree.querySelectorAll('path.edge')];
+    tree.querySelectorAll('.tnode[data-pos]').forEach((node) => {
+      node.addEventListener('mouseenter', () => {
+        const pos = node.dataset.pos;
+        tree.classList.add('focus');
+        const near = new Set([pos]);
+        edges.forEach((e) => {
+          const on = e.dataset.from === pos || e.dataset.to === pos;
+          e.classList.toggle('hl', on);
+          if (on) { near.add(e.dataset.from); near.add(e.dataset.to); }
+        });
+        tree.querySelectorAll('.tnode[data-pos]').forEach((n) => n.classList.toggle('near', near.has(n.dataset.pos)));
+      });
+      node.addEventListener('mouseleave', () => {
+        tree.classList.remove('focus');
+        edges.forEach((e) => e.classList.remove('hl'));
+        tree.querySelectorAll('.tnode.near').forEach((n) => n.classList.remove('near'));
+      });
+    });
+  })();
+  // List or Tree: the choice is kept in this browser
+  (function () {
+    const tabs = document.querySelectorAll('.view-tabs [data-view]');
+    if (!tabs.length) return;
+    const show = (v) => {
+      document.querySelectorAll('.view[data-view]').forEach((el) => { el.hidden = el.dataset.view !== v; });
+      tabs.forEach((t) => t.classList.toggle('on', t.dataset.view === v));
+      try { localStorage.setItem('roadmap-view', v); } catch (e) {}
+    };
+    tabs.forEach((t) => t.addEventListener('click', () => show(t.dataset.view)));
+    let v = 'list';
+    try { v = localStorage.getItem('roadmap-view') || 'list'; } catch (e) {}
+    show(document.querySelector('.view[data-view="' + v + '"]') ? v : 'list');
+  })();
+  // while it builds: ask for its step every 3 seconds, reload when it is ready or failed
+  const box = document.getElementById('building');
+  if (box) {
+    const poll = async () => {
+      try {
+        const r = await fetch(box.dataset.url).then((x) => x.json());
+        if (r.status !== 'building') return location.reload();
+        document.getElementById('progress').textContent = r.progress;
+      } catch (e) { /* the server restarts: try again */ }
+      setTimeout(poll, 3000);
+    };
+    setTimeout(poll, 3000);
+  }
+</script>
+{% endblock %}

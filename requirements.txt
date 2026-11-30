@@ -1,0 +1,9 @@
+Flask==3.1.3
+requests==2.34.2
+cryptography==50.0.2
+pypdf==7.2.0
+tzdata==2026.6
+pytest==9.2.0
+
+# optional: a FAISS index for the vector search (without it, an exact scan; same results at this size)
+# faiss-cpu

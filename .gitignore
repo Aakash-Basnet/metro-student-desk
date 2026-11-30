@@ -1,0 +1,65 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# the app's own data: the database, the encryption key, the session key
+instance/
+
+# any database, key or secrets file, wherever it lands
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.key
+*.pem
+.env
+.env.*
+secrets*
+
+# local tool settings
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.claude*
+*.claude.md
+.mcp.json
+.cursor/
+.aider*
+.copilot/
+
+# private notes and planning (kept on this computer only)
+PROJECT_NOTES.md
+MY_SOURCES.md
+PLAN.md
+INTERVIEW_PREP.md
+notes/
+import/
+
+# files kept beside the project that are not part of it
+metropolia-resources.md
+Color Hunt Palette*.png
+
+# test, build and log output
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+*.log
+*.tmp
+
+# Office lock files (a document open in Word)
+~$*
+
+# editors and the system
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

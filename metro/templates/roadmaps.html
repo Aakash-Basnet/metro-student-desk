@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import empty %}
+{% from '_icons.html' import icon %}
+{% block title %}Roadmaps{% endblock %}
+{% block heading %}Study roadmaps{% endblock %}
+{% block intro %}<p>Turn a course into stages and topics to tick off.</p>{% endblock %}
+{% block body %}
+{% set ai_ok = ai.on and ai.running and ai.has_model %}
+<div class="grid g2">
+  <section class="card cat-study">
+    <div class="card-head"><div class="title">{{ icon('bot') }}<h2>Build a roadmap</h2></div></div>
+    <form method="post" action="{{ url_for('main.roadmap_build') }}" enctype="multipart/form-data">
+      <label for="rc">Course</label>
+      <select id="rc" name="course" required>
+        <option value="">Choose a course…</option>
+        {% for c in courses if c.status != 'passed' %}<option value="{{ c.code }}" {{ 'selected' if c.code == pick }}>{{ c.name or c.code }} ({{ c.code }})</option>{% endfor %}
+      </select>
+      <p class="hint">Built from the course's Moodle page. A PDF or a few words help.</p>
+      <label for="rp">Course PDF (optional)</label>
+      <input id="rp" type="file" name="pdf" accept="application/pdf">
+      <label for="ra">A few words about it (optional)</label>
+      <input id="ra" name="about" maxlength="800" placeholder="e.g. SQL and data modelling, ends with an exam">
+      <div class="row">
+        <div><label for="rl">What you already know</label><input id="rl" name="level" maxlength="300" placeholder="e.g. some SQL from Web Basics"></div>
+        <div style="max-width:140px"><label for="rh">Hours a week</label><input id="rh" name="hours" type="number" min="1" max="40" value="5"></div>
+      </div>
+      <p style="margin-top:16px"><button class="primary" {{ 'disabled' if not ai_ok }}>{{ icon('bot', 'sm') }} Build roadmap</button>
+        {% if not ai_ok %}<span class="hint">Needs the local AI (see Settings).</span>{% else %}<span class="hint">About a minute.</span>{% endif %}</p>
+    </form>
+  </section>
+  <section class="card cat-study">
+    <div class="card-head"><div class="title">{{ icon('roadmap') }}<h2>Your roadmaps <small>{{ roadmaps | length }}</small></h2></div></div>
+    {% if roadmaps %}
+    <ul class="rows">
+      {% for r in roadmaps %}
+        <li><span class="grow"><a href="{{ url_for('main.roadmap_view', rid=r.id) }}">{{ r.title }}</a><span class="sub code">{{ r.course_code }}</span>
+          {% if r.n %}<div class="progress-line" style="margin-top:8px"><span style="width:{{ (r.d / r.n * 100) | round }}%"></span></div>{% endif %}</span>
+          {% if r.status == 'ready' %}<span class="tag">{{ r.d }} / {{ r.n }} topics</span>
+          {% else %}<span class="tag {{ 'late' if r.status == 'failed' else 'soon' }}">{{ r.status }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty('No roadmaps yet. Build one for a course.', 'roadmap') }}{% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import due_tag, empty %}
+{% from '_icons.html' import icon %}
+{% block title %}Courses{% endblock %}
+{% block heading %}Courses{% endblock %}
+{% block intro %}<p>Every course you take, have passed or plan to take.</p>{% endblock %}
+{% block body %}
+{% set ns = namespace(any=False) %}
+<div class="stack">
+{% for label, rows in groups if rows %}
+  {% set ns.any = True %}
+  <section>
+    <div class="section-label cat-learn">{{ label }} · {{ rows | length }}</div>
+    <div class="grid g3">
+      {% for c in rows %}
+        <a class="card course-card cat-learn" href="{{ url_for('main.course', code=c.code) }}">
+          <strong>{{ c.name or c.code }}</strong><span class="sub code">{{ c.code }}</span>
+          <div class="meta">
+            {% if c.credits %}<span class="tag">{{ c.credits | round(1) }} cr</span>{% endif %}
+            {% if c.grade %}<span class="tag ok">grade {{ c.grade }}</span>{% endif %}
+            {% if c.open %}<span class="tag">{{ c.open }} open</span>{% endif %}
+            {% if c.next_due %}<span class="tag soon">next due {{ c.next_due.due | when('%d %b') }}</span>{% endif %}
+            {% if c.roadmap %}<span class="tag ai">{{ icon('roadmap', 'sm') }} roadmap</span>{% endif %}
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  </section>
+{% endfor %}
+{% if not ns.any %}<section class="card">{{ empty('No courses yet. They come from your timetable and Moodle (Settings).', 'book') }}</section>{% endif %}
+</div>
+{% endblock %}

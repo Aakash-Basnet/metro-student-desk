@@ -1,0 +1,166 @@
+{% from '_icons.html' import icon, sprite %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Metro Study Desk</title>
+  <link rel="icon" href="data:,">
+  <script>
+    // the theme before the first paint (no flash): the chosen one; none chosen: the mild light one; "system": the computer's
+    (function () {
+      let t = 'light';
+      try { t = localStorage.getItem('theme') || 'light'; } catch (e) {}
+      if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{{ sprite() }}
+<div class="layout">
+  <nav class="side" aria-label="Main">
+    <div class="side-inner">
+      <div class="brand"><span class="logo">{{ icon('degree', 'sm') }}</span><span>Metro Study Desk<small>{% if is_demo %}<span class="tag soon" title="A made-up semester, apart from your real data">Demo data</span>{% else %}Metropolia{% endif %}</small></span></div>
+      {# each link has its category colour; the same colour marks that kind of thing on every page #}
+      {% set nav_groups = [
+        ('Overview', [('main.today', 'Today', 'today', ''), ('main.ahead', 'Look ahead', 'ahead', '')]),
+        ('Coursework', [('main.assignments', 'Assignments', 'assignments', 'cat-due'), ('main.classes', 'Classes', 'calendar', 'cat-class'),
+                        ('main.courses_list', 'Courses', 'book', 'cat-learn')]),
+        ('Learning', [('main.roadmaps', 'Roadmaps', 'roadmap', 'cat-study'), ('main.degree', 'Degree', 'degree', 'cat-learn')]),
+        ('Metropolia', [('main.knowledge', 'Metro Helpdesk', 'search', 'cat-info')]),
+      ] %}
+      <div class="nav-groups">
+      {% for label, links in nav_groups %}
+        <div class="nav-group">
+          <div class="nav-label">{{ label }}</div>
+          {% for ep, text, ic, cat in links %}
+            {% set on = nav == ep or (ep == 'main.roadmaps' and nav == 'main.roadmap_view') or (ep == 'main.courses_list' and nav == 'main.course') %}
+            <a href="{{ url_for(ep) }}" class="nav {{ cat }} {{ 'on' if on }}" {{ 'aria-current=page' if on }}>{{ icon(ic) }}{{ text }}
+              {% if ep == 'main.assignments' and late_count %}<span class="count" title="Late">{{ late_count }}</span>{% endif %}</a>
+          {% endfor %}
+        </div>
+      {% endfor %}
+      </div>
+      <div class="side-foot">
+        <a href="{{ url_for('main.settings') }}" class="nav {{ 'on' if nav == 'main.settings' }}">{{ icon('settings') }}Settings</a>
+        <div class="theme" role="group" aria-label="Theme">
+          <button type="button" data-theme-set="light" title="Light">{{ icon('sun', 'sm') }}</button>
+          <button type="button" data-theme-set="system" title="Same as the system">{{ icon('monitor', 'sm') }}</button>
+          <button type="button" data-theme-set="dark" title="Dark">{{ icon('moon', 'sm') }}</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <main>
+    <header class="page-head">
+      <div>
+        <div class="date-line">{{ today.strftime('%A %d %B %Y') }}</div>
+        <h1>{% block heading %}{% endblock %}</h1>
+        {% block intro %}{% endblock %}
+      </div>
+      <div class="actions">{% block actions %}{% endblock %}
+        {% if not demo_fixed %}
+        {# the demo switch, top right on every page: the made-up semester or your own data; nothing is deleted #}
+        <form method="post" action="{{ url_for('main.demo_toggle') }}" class="demo-switch {{ 'on' if is_demo }}">
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <button type="submit" role="switch" aria-checked="{{ 'true' if is_demo else 'false' }}"
+                  title="{{ 'Showing the demo: click to show your own data' if is_demo else 'Show the made-up demo semester instead of your data' }}">
+            <span class="sw {{ 'on' if is_demo }}"><span></span></span> Demo data {{ 'on' if is_demo else 'off' }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </header>
+    {% if is_demo %}
+      <div class="demo-banner">{{ icon('alert', 'sm') }}<span class="grow"><b>Demo data is on.</b> A made-up semester; your own data is hidden, not deleted, and nothing is synced.</span>
+        {% if not demo_fixed %}<form method="post" action="{{ url_for('main.demo_toggle') }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="small">Show my data</button></form>{% endif %}</div>
+    {% endif %}
+    {% with msgs = get_flashed_messages() %}
+      {% for m in msgs %}<div class="flash" role="status"><span class="grow">{{ m }}</span>
+        <button type="button" class="ghost small" onclick="this.parentElement.remove()" aria-label="Close">{{ icon('x', 'sm') }}</button></div>{% endfor %}
+    {% endwith %}
+    {% block body %}{% endblock %}
+  </main>
+</div>
+
+{% include '_assistant.html' %}
+
+<script>
+  // the theme switch: light, the system's, or dark; kept in this browser
+  (function () {
+    const root = document.documentElement;
+    const mark = () => {
+      let t = 'system';
+      try { t = localStorage.getItem('theme') || 'light'; } catch (e) {}
+      document.querySelectorAll('[data-theme-set]').forEach((b) => b.classList.toggle('on', b.dataset.themeSet === t));
+    };
+    document.querySelectorAll('[data-theme-set]').forEach((b) => b.addEventListener('click', () => {
+      const t = b.dataset.themeSet;
+      try { localStorage.setItem('theme', t); } catch (e) {}
+      root.dataset.theme = t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+      mark();
+    }));
+    mark();
+  })();
+</script>
+<script>
+  // NOTIFICATIONS (off unless turned on in Settings): the morning summary once a day, a deadline-day alert once per deadline.
+  // The browser keeps what it has shown, so nothing repeats; asked again every 15 minutes while the app is open.
+  (function () {
+    if (!('Notification' in window)) return;
+    const turnOn = document.getElementById('notify-on');
+    if (turnOn) turnOn.addEventListener('click', (e) => {      // ask the browser once, when turning them on
+      if (Notification.permission === 'default') { e.preventDefault(); Notification.requestPermission().then(() => document.getElementById('notify-form').submit()); }
+    });
+    const state = document.getElementById('notify-state');
+    if (state && Notification.permission === 'denied') state.textContent = 'The browser blocks notifications for this site: allow them in its site settings.';
+    const shown = (k) => { try { return localStorage.getItem(k); } catch (e) { return '1'; } };
+    const mark = (k) => { try { localStorage.setItem(k, '1'); } catch (e) {} };
+    const check = async () => {
+      if (Notification.permission !== 'granted') return;
+      try {
+        const r = await fetch('{{ url_for('main.notify_today') }}').then((x) => x.json());
+        if (!r.on) return;
+        const k = 'notified-summary-' + r.date;
+        if (!shown(k)) { new Notification(r.summary.title, { body: r.summary.body, tag: k }); mark(k); }
+        r.deadlines.forEach((d) => {
+          const kd = 'notified-due-' + d.id + '-' + r.date;
+          if (!shown(kd)) {
+            const n = new Notification(d.title, { body: d.body, tag: kd });
+            n.onclick = () => { window.focus(); location.href = d.url; };
+            mark(kd);
+          }
+        });
+      } catch (e) { /* offline: next time */ }
+    };
+    // a reminder with a time pops up at that time: while one is due today, the check runs every minute
+    let timed = [];
+    const checkTimed = () => {
+      const now = new Date();
+      const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      timed.forEach((t) => {
+        const kt = 'notified-at-' + t.id + '-' + now.toDateString();
+        if (t.at <= hhmm && !shown(kt) && Notification.permission === 'granted') {
+          new Notification('Reminder · ' + t.at, { body: t.title, tag: kt });
+          mark(kt);
+        }
+      });
+    };
+    const refresh = async () => {
+      await check();
+      try {
+        const r = await fetch('{{ url_for('main.notify_today') }}').then((x) => x.json());
+        timed = r.on ? (r.timed || []) : [];
+      } catch (e) { timed = []; }
+      checkTimed();
+    };
+    refresh();
+    setInterval(refresh, 15 * 60 * 1000);
+    setInterval(() => { if (timed.length) checkTimed(); }, 60 * 1000);
+  })();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

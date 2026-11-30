@@ -1,0 +1,188 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import due_tag, made_by, tick, empty %}
+{% from '_icons.html' import icon %}
+{% block title %}Today{% endblock %}
+{% block heading %}Today{% endblock %}
+{% block intro %}
+  {# the first line of the F: the whole day in one sentence #}
+  <p class="summary-line">
+    {% if counts.late %}<b style="color:var(--c-late)">{{ counts.late }} late</b> · {% endif %}
+    <b style="color:var(--c-due)">{{ counts.week }} due</b> in 7 days ·
+    <b style="color:var(--c-class)">{{ counts.classes }} {{ 'class' if counts.classes == 1 else 'classes' }}</b> today
+    {% if counts.exam %}· next exam <b style="color:var(--c-exam)">in {{ counts.exam.days_left }} days</b>{% endif %}
+  </p>
+{% endblock %}
+{% block actions %}
+  <form method="post" action="{{ url_for('main.sync_now') }}"><button>{{ icon('refresh', 'sm') }} Sync now</button></form>
+{% endblock %}
+{% block body %}
+{% if not (steps_state.timetable and steps_state.moodle) %}
+<section class="card cat-plain" style="margin-bottom:16px">
+  <div class="card-head"><div class="title">{{ icon('plug') }}<div><span class="eyebrow">Setup</span><h2>Get started</h2></div></div></div>
+  <p class="muted">Three steps, once.</p>
+  <div class="steps">
+    {% for key, n, title, text in [('timetable', 1, 'Add your timetable', 'The iCal link from Lukkarikone.'),
+                                   ('moodle', 2, 'Connect Moodle', 'A token or the calendar link.'),
+                                   ('ai', 3, 'Start the local AI', 'Install Ollama and the model.')] %}
+      <div class="step-card {{ 'done' if steps_state[key] }}">
+        <strong><span class="n">{% if steps_state[key] %}{{ icon('check', 'sm') }}{% else %}{{ n }}{% endif %}</span>{{ title }}</strong>
+        <p class="muted" style="margin:8px 0">{{ text }}</p>
+        {% if not steps_state[key] %}<a class="btn small" href="{{ url_for('main.settings') }}">Open Settings</a>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{# the top bar of the F: four numbers, most urgent on the left #}
+<div class="strip">
+  <a class="card stat {{ 'cat-late' if counts.late else 'quiet' }}" href="{{ url_for('main.assignments') }}#late"><span class="ic-box">{{ icon('alert') }}</span>
+    <span><span class="value">{{ counts.late }}</span><span class="label">Late</span></span></a>
+  <a class="card stat cat-due" href="{{ url_for('main.assignments') }}"><span class="ic-box">{{ icon('clock') }}</span>
+    <span><span class="value">{{ counts.week }}</span><span class="label">Due in 7 days</span></span></a>
+  <a class="card stat cat-class" href="{{ url_for('main.classes') }}"><span class="ic-box">{{ icon('calendar') }}</span>
+    <span><span class="value">{{ counts.classes }}</span><span class="label">Classes today</span></span></a>
+  <a class="card stat {{ 'cat-exam' if counts.exam else 'quiet' }}" href="{{ url_for('main.assignments') }}#exams"><span class="ic-box">{{ icon('flag') }}</span>
+    <span>{% if counts.exam %}<span class="value">{{ counts.exam.days_left }} days</span><span class="label">to {{ counts.exam.title }}</span>
+      {% else %}<span class="value">–</span><span class="label">No exam coming</span>{% endif %}</span></a>
+</div>
+
+{# the second bar of the F: what to do with the free time #}
+<section class="card cat-study">
+  <div class="card-head">
+    <div class="title">{{ icon('bot') }}<div><span class="eyebrow">Focus</span><h2>What to study today</h2></div></div>
+    <form class="inline" method="post" action="{{ url_for('main.study') }}">
+      <button class="small {{ 'primary' if not study }}">{{ 'Ask again' if study else 'Suggest' }}</button></form>
+  </div>
+  {% if study %}
+    {% if study['items'] %}
+    <div class="focus-items">
+      {% for it in study['items'] %}
+        {% set k = it.kind or 'deadline' %}
+        <a class="focus-item {{ 'cat-due' if k == 'deadline' else 'cat-study' }}" href="{{ it.url or '#' }}">
+          <span class="n">{{ icon('assignments' if k == 'deadline' else 'roadmap', 'sm') }} {{ 'Deadline' if k == 'deadline' else 'Roadmap' }} · {{ it.minutes }} min{% if it.next %} <span class="tag ok">next</span>{% endif %}</span>
+          <strong class="clamp2">{{ it.title }}</strong><span class="sub clamp2">{{ it.why }}</span></a>
+      {% endfor %}
+    </div>
+    {% else %}{{ empty('Nothing planned for today.') }}{% endif %}
+    <div class="ai-note">{{ made_by(study.made_by) }} <span>{{ study.free_hours }} h free today</span></div>
+  {% else %}
+    <p class="muted" style="margin:0">Up to three things for your free time today.</p>
+  {% endif %}
+</section>
+
+{# the stem of the F: what to do on the left, when and where on the right #}
+<div class="f-cols" style="margin-top:22px">
+  <div>
+    <div class="section-label cat-due">Deadlines</div>
+    <section class="card cat-due">
+      <div class="card-head"><div class="title">{{ icon('assignments') }}<h2>Due in the next 7 days <small>{{ soon | length }}</small></h2></div>
+        <a href="{{ url_for('main.assignments') }}">All assignments</a></div>
+      {# grouped by how soon: late, the next 2 days, the rest of the week #}
+      {% set due_groups = [('Late', 'cat-late', soon | selectattr('days_left', 'lt', 0) | list),
+                           ('Next 2 days', 'cat-due', soon | selectattr('days_left', 'ge', 0) | selectattr('days_left', 'le', 2) | list),
+                           ('This week', 'cat-plain', soon | selectattr('days_left', 'gt', 2) | list)] %}
+      {% for label, gcat, rows in due_groups if rows %}
+        <div class="group-label-sm {{ gcat }}">{{ label }} · {{ rows | length }}</div>
+        {% for a in rows %}
+          <div class="due-row {{ 'cat-late' if a.days_left < 0 else 'cat-due' }}">
+            <span class="daybox">{% if a.days_left < 0 %}<b>{{ -a.days_left }}</b><small>late</small>{% elif a.days_left == 0 %}<b>!</b><small>today</small>
+              {% else %}<b>{{ a.days_left }}</b><small>{{ 'day' if a.days_left == 1 else 'days' }}</small>{% endif %}</span>
+            <span><a href="{{ url_for('main.assignments') }}#a-{{ a.id }}" style="color:var(--text);font-weight:600">{{ a.title }}</a>
+              <span class="sub">{{ a.course_name or a.course_code }}</span></span>
+            <span class="right muted" style="font-size:12.5px">{{ a.due | when }}</span>
+          </div>
+        {% endfor %}
+      {% else %}{{ empty('Nothing due this week.') }}{% endfor %}
+    </section>
+
+    <div class="section-label cat-study">Tasks</div>
+    <section class="card cat-study">
+      <div class="card-head"><div class="title">{{ icon('bell') }}<h2>Reminders and steps <small>{{ todo | length }}</small></h2></div></div>
+      {# grouped by kind: steps left from earlier days, today's steps of your plans, reminders #}
+      {% set t_iso = today.isoformat() %}
+      {% set steps = todo | selectattr('kind', 'equalto', 'step') | list %}
+      {% set task_groups = [('Left from earlier', 'cat-late', steps | selectattr('on_date', 'lt', t_iso) | list),
+                            ('Today from your plans', 'cat-study', steps | selectattr('on_date', 'ge', t_iso) | list),
+                            ('Reminders', 'cat-due', todo | rejectattr('kind', 'equalto', 'step') | list)] %}
+      {% for label, gcat, rows in task_groups if rows %}
+        <div class="group-label-sm {{ gcat }}">{{ label }} · {{ rows | length }}</div>
+        <ul class="rows">
+          {% for t in rows %}
+            <li>
+              {{ tick(url_for('main.task_done', tid=t.id), False, 'Mark done') }}
+              <span class="grow">{% if t.at_time %}<b class="at-time">{{ t.at_time }}</b> {% endif %}{{ t.title }}
+                {% if t.a_title and t.kind == 'step' %}<span class="sub">{{ t.a_title }}{% if t.on_date < t_iso %} · planned {{ t.on_date | day }}{% endif %}</span>{% endif %}</span>
+              {% if t.minutes %}<span class="muted nowrap" style="font-size:12.5px">{{ t.minutes }} min</span>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}{{ empty('Nothing for today.') }}{% endfor %}
+      <form method="post" action="{{ url_for('main.add_reminder') }}" class="row" style="margin-top:14px">
+        <input name="text" placeholder="Add a reminder" maxlength="200" aria-label="Reminder">
+        <input name="date" type="date" value="{{ today.isoformat() }}" style="max-width:160px" aria-label="Day">
+        <input name="time" type="time" style="max-width:120px" aria-label="Time (optional)" title="A time (optional): a notification then">
+        <button>{{ icon('plus', 'sm') }} Add</button>
+      </form>
+    </section>
+
+    <div class="section-label cat-study">Quick note</div>
+    <section class="card cat-study">
+      <form method="post" action="{{ url_for('main.note_add') }}">
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <div class="row">
+          <select name="course" required aria-label="Course" style="max-width:240px"><option value="">Course…</option>
+            {% for c in note_courses %}<option value="{{ c.code }}">{{ c.name or c.code }}</option>{% endfor %}</select>
+          <input name="chapter" maxlength="80" placeholder="Chapter (optional)" style="max-width:170px" aria-label="Chapter or topic">
+        </div>
+        <div class="row" style="margin-top:8px">
+          <input name="text" maxlength="300" required placeholder="A line to remember, e.g. normal forms are on the exam" aria-label="Note">
+          <button>{{ icon('plus', 'sm') }} Save</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div>
+    <div class="section-label cat-class">Schedule</div>
+    <section class="card cat-class">
+      <div class="card-head"><div class="title">{{ icon('calendar') }}<h2>Classes today</h2></div>
+        <a href="{{ url_for('main.classes') }}">Week view</a></div>
+      {% macro timeline(ls) %}
+        <ul class="timeline">{% for l in ls %}
+          <li class="{{ 'cat-exam' if 'exam' in l.title|lower else 'cat-class' }}">
+            <span class="t">{{ l.start | when('%H:%M') }}<small class="muted">{{ l.end | when('%H:%M') }}</small></span>
+            <span style="min-width:0"><a href="{{ url_for('main.course', code=l.code.split('-')[0]) }}">{{ l.title }}</a>
+              <span class="sub">{{ l.location or 'No room' }}{% if l.online %} · online{% endif %}</span></span>
+            {% if l.note %}<span class="tag soon">{{ l.note }}</span>{% endif %}
+          </li>{% endfor %}</ul>
+      {% endmacro %}
+      {% if lessons %}{{ timeline(lessons) }}{% else %}{{ empty('No classes today.', 'calendar') }}{% endif %}
+      {% if tomorrow %}<h3>Tomorrow</h3>{{ timeline(tomorrow) }}{% endif %}
+    </section>
+
+    {% if exams %}
+    <div class="section-label cat-exam">Exams</div>
+    <section class="card cat-exam">
+      <div class="card-head"><div class="title">{{ icon('flag') }}<h2>In the next 3 weeks</h2></div></div>
+      <div class="exams">{% for e in exams %}
+        <div class="exam"><span class="big">{{ e.days_left }}</span> <small>days</small><br>
+          <strong>{{ e.title }}</strong><span class="sub">{{ e.at | when }}{% if e.place %} · {{ e.place }}{% endif %}</span></div>
+      {% endfor %}</div>
+    </section>
+    {% endif %}
+
+    {% if changes %}
+    <div class="section-label cat-due">Changes</div>
+    <section class="card cat-due">
+      <div class="card-head"><div class="title">{{ icon('alert') }}<h2>Timetable changes</h2></div></div>
+      <ul class="rows">{% for l in changes %}
+        <li><span class="grow">{{ l.title }}
+          <span class="sub">{% if l.note == 'cancelled' %}was {{ l.start | when }}{% else %}now {{ l.start | when }}{% endif %}</span>
+          <span class="tag {{ 'late' if l.note == 'cancelled' else 'soon' }}" style="margin-top:4px">{{ l.note }}</span></span></li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

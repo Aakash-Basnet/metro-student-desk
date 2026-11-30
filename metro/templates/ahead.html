@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import due_tag, empty %}
+{% from '_icons.html' import icon %}
+{% block title %}Look ahead{% endblock %}
+{% block heading %}Look ahead{% endblock %}
+{% block intro %}<p>Your next four weeks, and how full each one is.</p>{% endblock %}
+{% block body %}
+<div class="grid g2">
+  {% for w in weeks %}
+    {% set pct = (w.fill * 100) | round | int %}
+    {% set level = 'full' if w.fill > 0.85 else 'mid' if w.fill > 0.6 else '' %}
+    <section class="card {{ 'cat-late' if level == 'full' else 'cat-due' if level == 'mid' else 'cat-learn' }}">
+      <div class="card-head"><div class="title">{{ icon('calendar') }}<h2>{{ w.label }}</h2></div>
+        <small>{{ w.start | day('%d %b') }} – {{ w.end | day('%d %b') }}</small></div>
+      <div class="stat" style="margin-bottom:10px">
+        <span><span class="value">{{ pct }}%</span><span class="label">full · {{ 'heavy' if level == 'full' else 'busy' if level == 'mid' else 'manageable' }}</span></span>
+      </div>
+      <div class="meter {{ level }}"><span style="width:{{ [pct, 100] | min }}%"></span></div>
+      <p class="muted" style="margin:10px 0 6px">{{ w.lesson_hours }} h of lessons · {{ w.work_hours }} h of work due</p>
+      {% if w.due %}
+      <ul class="rows">
+        {% for a in w.due %}
+          <li><span class="grow">{{ a.title }}<span class="sub">{{ a.course_name or a.course_code }}</span></span>
+            <span style="text-align:right">{{ a.due | when }}<br>{{ due_tag(a.days_left) }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}{{ empty('Nothing due.') }}{% endif %}
+    </section>
+  {% endfor %}
+</div>
+<p class="muted" style="margin-top:14px">Full = lessons + work due, compared with your free hours (Settings).</p>
+{% endblock %}

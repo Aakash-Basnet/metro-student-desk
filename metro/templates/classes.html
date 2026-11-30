@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import empty %}
+{% from '_icons.html' import icon %}
+{% block title %}Classes{% endblock %}
+{% block heading %}Classes{% endblock %}
+{% block intro %}<p>Your Lukkarikone timetable. Changed lessons are flagged.</p>{% endblock %}
+{% block body %}
+<div class="stack">
+<section class="card cat-class">
+  <div class="card-head"><div class="title">{{ icon('calendar') }}<h2>{{ 'This week' if week[0][0] <= today else 'Next week' }}</h2></div>
+    <small>{{ week[0][0] | day('%d %b') }} – {{ week[-1][0] | day('%d %b') }}</small></div>
+  <div class="week">
+    {% for d, ls in week %}
+      <div class="day {{ 'is-today' if d == today }}">
+        <h4>{{ d.strftime('%a %d %b') }}{% if d == today %} · Today{% endif %}</h4>
+        {% for l in ls %}
+          <a class="lesson {{ 'exam-l' if 'exam' in l.title|lower }}" href="{{ url_for('main.course', code=l.code.split('-')[0]) }}">
+            <span class="t">{{ l.start | when('%H:%M') }} – {{ l.end | when('%H:%M') }}</span><br>{{ l.title }}
+            <span class="sub">{{ l.location }}</span>{% if l.note %}<span class="tag soon">{{ l.note }}</span>{% endif %}</a>
+        {% else %}<small class="muted">No classes</small>{% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+{# exams and events of your own (a retake, a group meeting): kept like lessons, never removed by a timetable sync #}
+<section class="card cat-exam">
+  <div class="card-head"><div class="title">{{ icon('flag') }}<div><span class="eyebrow">Your own</span><h2>Exams and events</h2></div></div></div>
+  {% if own %}
+  <ul class="rows" style="margin-bottom:12px">
+    {% for l in own %}
+      <li><span class="time">{{ l.start | when('%a %d %b') }}<br>{{ l.start | when('%H:%M') }}–{{ l.end | when('%H:%M') }}</span>
+        <span class="grow"><strong>{{ l.title }}</strong><span class="sub">{{ l.location or 'No place' }}{% if l.code %} · <span class="code">{{ l.code }}</span>{% endif %}</span></span>
+        <span class="tag {{ 'exam' if 'exam' in l.title | lower else 'class' }}">{{ 'exam' if 'exam' in l.title | lower else 'event' }}</span>
+        <form method="post" action="{{ url_for('main.own_event_delete') }}" onsubmit="return confirm('Delete it?')"><input type="hidden" name="uid" value="{{ l.uid }}">
+          <button class="small ghost danger" title="Delete">{{ icon('trash', 'sm') }}</button></form></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <details class="add-link" {{ 'open' if not own }}>
+    <summary>{{ icon('plus', 'sm') }} Add an exam or event</summary>
+    <form method="post" action="{{ url_for('main.own_event') }}">
+      <div class="row">
+        <div style="flex:2"><label for="oe-t">Name</label><input id="oe-t" name="title" maxlength="100" required placeholder="e.g. Databases retake"></div>
+        <div><label for="oe-k">Kind</label><select id="oe-k" name="kind"><option value="exam">Exam</option><option value="event">Event</option></select></div>
+        <div><label for="oe-c">Course (optional)</label><select id="oe-c" name="course"><option value="">None</option>
+          {% for c in course_list %}<option value="{{ c.code }}">{{ c.name or c.code }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="row">
+        <div><label for="oe-d">Day</label><input id="oe-d" type="date" name="date" required value="{{ today.isoformat() }}"></div>
+        <div><label for="oe-s">From</label><input id="oe-s" type="time" name="start" value="09:00" required></div>
+        <div><label for="oe-e">To</label><input id="oe-e" type="time" name="end" value="12:00" required></div>
+        <div style="flex:2"><label for="oe-p">Place (optional)</label><input id="oe-p" name="place" maxlength="140" placeholder="e.g. MPA1001"></div>
+        <button class="primary">{{ icon('plus', 'sm') }} Add</button>
+      </div>
+    </form>
+  </details>
+</section>
+
+<section class="card cat-class">
+  <div class="card-head"><div class="title">{{ icon('ahead') }}<h2>Your courses over time</h2></div></div>
+  {% if classes %}
+    {% set s, e, n = span %}
+    <p class="muted">{{ s | day('%d %b') }} – {{ e | day('%d %b') }} · the line marks today</p>
+    {% for c in classes %}
+      {% set left = ((c.first - s).days / n * 100) %}
+      {% set width = (((c.last - c.first).days + 1) / n * 100) %}
+      <div class="bar-row">
+        <div><a href="{{ url_for('main.course', code=c.code) }}">{{ c.title }}</a><span class="sub code">{{ c.code }}</span></div>
+        <div class="bar-track">
+          <div class="bar-fill" style="left:{{ left }}%;width:{{ width }}%"></div>
+          {% if s <= today <= e %}<div class="bar-today" style="left:{{ (today - s).days / n * 100 }}%"></div>{% endif %}
+        </div>
+        <div class="num"><small>{{ c.avg_hours }} h a week<br>{{ c.lessons }} lessons</small></div>
+      </div>
+    {% endfor %}
+  {% else %}
+    {{ empty('No timetable yet. Add your Lukkarikone link in Settings.', 'calendar') }}
+  {% endif %}
+</section>
+</div>
+{% endblock %}

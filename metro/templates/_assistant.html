@@ -1,0 +1,222 @@
+{% from '_icons.html' import icon %}
+{% set ai_ok = ai.on and ai.running and ai.has_model %}
+{# THE ASSISTANT: a button in the bottom right of every page; it opens the chat over the page. #}
+<button type="button" class="ai-fab" id="ai-open" aria-controls="ai-panel" aria-expanded="false">
+  {{ icon('bot') }} Ask AI <span class="dot {{ 'ok' if ai_ok else 'warn' if ai.running else '' }}"></span>
+</button>
+
+<section class="ai-panel" id="ai-panel" aria-label="AI assistant" data-history="{{ url_for('main.assistant_history') }}"
+         data-ask="{{ url_for('main.assistant_ask') }}" data-clear="{{ url_for('main.assistant_clear') }}">
+  <div class="ai-head">
+    <span class="logo">{{ icon('bot', 'sm') }}</span>
+    <div class="grow"><strong>Study assistant</strong>
+      <small>{% if ai_ok %}Local AI · runs on this computer{% else %}AI off · answers from the sources only{% endif %}</small></div>
+    <button type="button" class="ghost small" id="ai-clear" title="Clear the chat">{{ icon('trash', 'sm') }}</button>
+    <button type="button" class="ghost small" id="ai-close" aria-label="Close">{{ icon('x', 'sm') }}</button>
+  </div>
+
+  <div class="ai-body" id="ai-body">
+    {# shown on an empty chat: the questions to start with, by kind #}
+    <div class="ai-hello" id="ai-hello">
+      <p class="intro">Ask about your studies or about Metropolia. Answers show where they come from.</p>
+      {% for label, cat, needs_ai, qs in [
+           ('Your week', 'cat-due', true, ['What is due this week?', 'Which classes do I have tomorrow?', 'What should I study today?']),
+           ('Metropolia', 'cat-info', false, ['How do I enrol for the academic year?', 'How do I change my password?', 'Where can I find e-books?']),
+           ('Do it for me', 'cat-study', true, ['Remind me on Friday to book a study room'])] %}
+        <div class="{{ cat }}" {{ 'data-ai' if needs_ai }}>
+          <div class="group-label">{{ label }}</div>
+          <div class="qs">{% for q in qs %}<button type="button" data-q="{{ q }}">{{ q }}</button>{% endfor %}</div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <form class="ai-form" id="ai-form">
+    <input id="ai-text" placeholder="Ask a question" autocomplete="off" maxlength="2000" aria-label="Question">
+    <button class="primary" aria-label="Send">{{ icon('send', 'sm') }}</button>
+  </form>
+</section>
+
+<script>
+  (function () {
+    const panel = document.getElementById('ai-panel');
+    const fab = document.getElementById('ai-open');
+    const body = document.getElementById('ai-body');
+    const hello = document.getElementById('ai-hello');
+    const input = document.getElementById('ai-text');
+    const aiOk = {{ 'true' if ai_ok else 'false' }};
+    if (!aiOk) hello.querySelectorAll('[data-ai]').forEach((g) => g.remove());   // they need the model
+    const TOOL_NAMES = { deadlines: 'deadlines', assignments: 'assignments', mark_assignment_done: 'assignments', classes: 'timetable',
+      study_today: 'study plan', reminders: 'reminders', add_reminder: 'reminders', search_knowledge: 'Metro Helpdesk', build_roadmap: 'roadmap', add_note: 'notes', latest_note: 'notes', complete_task: 'reminders', move_reminder: 'reminders', delete_reminder: 'reminders' };
+    let loaded = false;
+
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+    const byPage = (list) => {   // two passages of one page: one link with both numbers
+      const out = [];
+      list.forEach((s) => {
+        const g = out.find((x) => x.url === s.url);
+        if (g) { g.ids.push(s.id.slice(1)); g.title = s.title.split(' — ')[0]; }
+        else out.push({ ...s, ids: [s.id.slice(1)] });
+      });
+      return out;
+    };
+
+    // text with [S1] marks -> text and small numbered refs (never HTML from the answer)
+    const inline = (parent, text) => {
+      text.split(/\[(S\d+)\]/).forEach((part, i) => {
+        if (i % 2) parent.appendChild(el('span', 'ref', part.slice(1)));
+        else if (part) parent.appendChild(document.createTextNode(part));
+      });
+      return parent;
+    };
+
+
+    const svg = (name) => {
+      const ns = 'http://www.w3.org/2000/svg';
+      const s = document.createElementNS(ns, 'svg');
+      s.setAttribute('class', 'ic sm');
+      const u = document.createElementNS(ns, 'use');
+      u.setAttribute('href', '#i-' + name);
+      s.appendChild(u);
+      return s;
+    };
+
+    // a card the code made from a tool's real result: a header, then groups (Late, Next 2 days, ...), then rows
+    const cardBlock = (c) => {
+      if (c.type === 'confirm') {
+        const d = el('div', 'reply-confirm ' + (c.ok ? 'ok' : 'no'));
+        d.appendChild(svg(c.ok ? 'check' : 'alert'));
+        d.appendChild(el('span', null, c.text));
+        if (c.url) { const a = el('a', 'confirm-link', c.link || 'Open'); a.href = c.url; d.appendChild(a); }
+        return d;
+      }
+      const card = el('div', 'reply-card ' + (c.cat || ''));
+      const head = el('div', 'rc-head');
+      head.appendChild(svg(c.icon || 'assignments'));
+      head.appendChild(el('strong', null, c.title));
+      if (c.count != null) head.appendChild(el('span', 'rc-count', String(c.count)));
+      card.appendChild(head);
+      if (!c.groups.length) { card.appendChild(el('p', 'rc-empty', c.empty || 'Nothing.')); return card; }
+      c.groups.forEach((g) => {
+        const grp = el('div', 'rc-group ' + (g.cat || ''));
+        grp.appendChild(el('span', 'rc-label', g.label + ' · ' + g.items.length));
+        g.items.forEach((it, i) => {
+          const row = el(it.url ? 'a' : 'div', 'rc-row');
+          if (it.url) row.href = it.url;
+          if (c.numbered) row.appendChild(el('span', 'rc-num', String(i + 1)));
+          else if (it.time) { const t = el('span', 'rc-time', it.time); if (it.time_end) t.appendChild(el('small', null, it.time_end)); row.appendChild(t); }
+          const main = el('span', 'rc-main');
+          main.appendChild(el('span', 'rc-title', it.title));
+          if (it.sub) main.appendChild(el('span', 'rc-sub', it.sub));
+          row.appendChild(main);
+          if (it.right || it.tag) {
+            const r = el('span', 'rc-right');
+            if (it.right) r.appendChild(el('span', null, it.right));
+            if (it.tag) r.appendChild(el('span', 'tag ' + (it.tag_cls || ''), it.tag));
+            row.appendChild(r);
+          }
+          grp.appendChild(row);
+        });
+        card.appendChild(grp);
+      });
+      return card;
+    };
+
+    // an answer as parts: the first line, then the list or the cards, then the sources and what was checked
+    const answerBlock = (text, sources, tools, madeBy, cards) => {
+      const div = el('div', 'msg assistant');
+      let list = null;
+      let lead = true;
+      (text || '').split('\n').map((l) => l.trim()).filter(Boolean).forEach((line) => {
+        const item = line.match(/^(?:[-•*]|\d+[.)])\s+(.*)$/);
+        if (item) {
+          if (!list) { list = el('ul'); div.appendChild(list); }
+          list.appendChild(inline(el('li'), item[1]));
+        } else {
+          list = null;
+          div.appendChild(inline(el('p', lead ? 'lead' : ''), line));
+        }
+        lead = false;
+      });
+      (cards || []).forEach((c) => div.appendChild(cardBlock(c)));
+      if (sources && sources.length) {
+        const part = el('div', 'part');
+        part.appendChild(el('span', 'part-label', 'Sources'));
+        const box = el('div', 'srcs');
+        byPage(sources).forEach((s) => {
+          const a = el('a', s.source === 'my-data' ? 'cat-learn' : 'cat-info');
+          a.href = s.url;
+          if (!s.url.startsWith('/')) { a.target = '_blank'; a.rel = 'noopener'; }
+          a.appendChild(el('b', null, s.ids.join(',')));
+          const t = el('span', null, s.title);
+          let where = 'In this app';
+          try { if (!s.url.startsWith('/')) where = new URL(s.url).hostname; } catch (e) { /* keep */ }
+          t.appendChild(el('small', 'muted', where));
+          a.appendChild(t);
+          box.appendChild(a);
+        });
+        part.appendChild(box);
+        div.appendChild(part);
+      }
+      const checked = [...new Set((tools || []).map((t) => TOOL_NAMES[t] || t))];
+      if (checked.length || madeBy === 'rules') {
+        div.appendChild(el('span', 'meta', (checked.length ? 'Checked: ' + checked.join(' · ') : '') +
+          (madeBy === 'rules' ? (checked.length ? ' · ' : '') + 'quoted from the sources' : '')));
+      }
+      return div;
+    };
+
+    const show = (node) => {
+      hello.hidden = true;
+      body.appendChild(node);
+      body.scrollTop = body.scrollHeight;
+      return node;
+    };
+    const addUser = (text) => show(el('div', 'msg user', text));
+
+    const open = async (yes) => {
+      panel.classList.toggle('open', yes);
+      fab.hidden = yes;
+      fab.setAttribute('aria-expanded', String(yes));
+      try { sessionStorage.setItem('ai-open', yes ? '1' : ''); } catch (e) {}
+      if (yes && !loaded) {
+        loaded = true;
+        try {
+          const h = await fetch(panel.dataset.history).then((r) => r.json());
+          h.messages.forEach((m) => m.role === 'user' ? addUser(m.content) : show(answerBlock(m.content, m.sources, m.tools, m.made_by, m.cards)));
+        } catch (e) { /* no history */ }
+      }
+      if (yes) input.focus();
+    };
+
+    const ask = async (text) => {
+      if (!text.trim()) return;
+      addUser(text);
+      input.value = '';
+      const wait = show(el('div', 'msg wait', 'Looking it up…'));
+      try {
+        const res = await fetch(panel.dataset.ask, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+        const r = await res.json();
+        wait.remove();
+        show(r.error ? answerBlock('The AI is not available: ' + r.error) : answerBlock(r.answer, r.sources, r.tools, r.made_by, r.cards));
+        if (r.changed) setTimeout(() => location.reload(), 1500); // it marked something done or added a reminder
+      } catch (e) {
+        wait.remove();
+        show(answerBlock('The server did not answer.'));
+      }
+    };
+
+    fab.addEventListener('click', () => open(true));
+    document.getElementById('ai-close').addEventListener('click', () => open(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel.classList.contains('open')) open(false); });
+    document.getElementById('ai-form').addEventListener('submit', (e) => { e.preventDefault(); ask(input.value); });
+    hello.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.q)));
+    document.getElementById('ai-clear').addEventListener('click', async () => {
+      await fetch(panel.dataset.clear, { method: 'POST' });
+      body.querySelectorAll('.msg').forEach((m) => m.remove());
+      hello.hidden = false;
+    });
+    try { if (sessionStorage.getItem('ai-open')) open(true); } catch (e) {}
+  })();
+</script>

@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import due_tag, empty %}
+{% from '_icons.html' import icon %}
+{% block title %}{{ c.name or c.code }}{% endblock %}
+{% block heading %}{{ c.name or c.code }}{% endblock %}
+{% block intro %}<p><span class="code">{{ c.code }}</span> · {{ c.status }}{% if c.credits %} · {{ c.credits | round(1) }} cr{% endif %}{% if c.grade %} · grade {{ c.grade }}{% endif %}</p>{% endblock %}
+{% block actions %}
+  {% if roadmaps %}<a class="btn" href="{{ url_for('main.roadmap_view', rid=roadmaps[0].id) }}">{{ icon('roadmap', 'sm') }} Open roadmap</a>
+  {% else %}<a class="btn primary" href="{{ url_for('main.roadmaps', course=c.code) }}">{{ icon('bot', 'sm') }} Build a roadmap</a>{% endif %}
+{% endblock %}
+{% block body %}
+{# the top line: this course in the next 7 days #}
+<section class="card cat-class" style="margin-bottom:16px">
+  <div class="card-head"><div class="title">{{ icon('calendar') }}<div><span class="eyebrow">Next 7 days</span><h2>This week in this course</h2></div></div></div>
+  <div class="week3">
+    <div class="cat-class"><div class="group-label-sm">Lessons · {{ week.lessons | length }}</div>
+      {% for l in week.lessons %}<div class="w3-row"><b>{{ l.start | when('%a %d %b') }}</b> {{ l.start | when('%H:%M') }}–{{ l.end | when('%H:%M') }}<span class="sub">{{ l.location or 'No room' }}{% if l.note %} · {{ l.note }}{% endif %}</span></div>
+      {% else %}<p class="empty">No lessons this week.</p>{% endfor %}</div>
+    <div class="cat-due"><div class="group-label-sm">Homework due · {{ week.due | length }}</div>
+      {% for a in week.due %}<a class="w3-row" href="{{ url_for('main.assignments') }}#a-{{ a.id }}"><b>{{ a.title }}</b><span class="sub">{{ a.due | when }} · {{ a.days_left | rel }}</span></a>
+      {% else %}<p class="empty">Nothing due this week.</p>{% endfor %}</div>
+    <div class="cat-study"><div class="group-label-sm">Next on the roadmap</div>
+      {% if week.topic %}<a class="w3-row" href="{{ url_for('main.roadmap_view', rid=week.topic.roadmap_id) }}#t{{ week.topic.id }}"><b>{{ week.topic.title }}</b><span class="sub">{{ week.topic.minutes }} min · open now</span></a>
+      {% elif roadmaps %}<p class="empty">Every open topic is done.</p>
+      {% else %}<p class="empty">No roadmap yet.</p>{% endif %}</div>
+  </div>
+</section>
+
+{# quick notes: a line or three, newest first; Metro Helpdesk and the assistant can find them #}
+<section class="card cat-study" id="notes" style="margin-bottom:16px">
+  <div class="card-head"><div class="title">{{ icon('assignments') }}<div><span class="eyebrow">Quick notes</span><h2>Notes <small>{{ notes | length }}</small></h2></div></div></div>
+  <form method="post" action="{{ url_for('main.note_add') }}" class="row" style="margin-bottom:10px">
+    <input type="hidden" name="course" value="{{ c.code }}"><input type="hidden" name="next" value="{{ request.path }}#notes">
+    <input name="chapter" maxlength="80" placeholder="Chapter or topic (optional)" style="max-width:220px" aria-label="Chapter or topic">
+    <input name="text" maxlength="300" required placeholder="e.g. Normal forms are on the exam" aria-label="Note">
+    <button class="primary">{{ icon('plus', 'sm') }} Save</button>
+  </form>
+  {% if notes %}
+  <ul class="rows">
+    {% for n in notes %}
+      <li id="note-{{ n.id }}"><span class="time">{{ n.on_date | day }}</span>
+        <span class="grow">{{ n.text }}{% if n.chapter %}<span class="sub">{{ n.chapter }}</span>{% endif %}</span>
+        <form method="post" action="{{ url_for('main.note_delete', nid=n.id) }}"><input type="hidden" name="next" value="{{ request.path }}#notes">
+          <button class="small ghost danger" title="Delete">{{ icon('trash', 'sm') }}</button></form></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No notes yet. You can also tell the assistant: "note for {{ c.name or c.code }} chapter 3: …"</p>{% endif %}
+</section>
+
+{% if dated %}
+{# Moodle sections that carry a date: the course as lessons, each with its activities and homework #}
+<section class="card cat-learn" style="margin-bottom:16px">
+  <div class="card-head"><div class="title">{{ icon('book') }}<div><span class="eyebrow">Moodle, by date</span><h2>Lessons and their homework</h2></div></div></div>
+  <ul class="rows">
+    {% for s in dated %}
+      <li class="{{ 'muted' if s.past }}"><span class="time"><b>{{ s.date.strftime('%a %d %b') }}</b></span>
+        <span class="grow"><strong>{{ s.section }}</strong>
+          <span class="sub">{% for it in s.acts %}{{ it.name }}{% if it.kind in ('assign', 'quiz') %} <span class="tag soon">{{ it.kind }}</span>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</span></span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<div class="grid g2">
+  <section class="card cat-due">
+    <div class="card-head"><div class="title">{{ icon('assignments') }}<h2>Assignments <small>{{ assignments | length }}</small></h2></div></div>
+    {% if assignments %}
+    <ul class="rows">
+      {% for a in assignments %}
+        <li><span class="grow">{{ a.title }}<span class="sub">{{ a.due | when if a.due else 'No deadline' }}</span></span>
+          {% if a.status == 'submitted' %}<span class="tag ok">handed in</span>{% elif a.due %}{{ due_tag(a.due | left) }}{% else %}<span class="tag">open</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty('No assignments.') }}{% endif %}
+  </section>
+  <section class="card cat-class">
+    <div class="card-head"><div class="title">{{ icon('calendar') }}<h2>Next lessons</h2></div></div>
+    {% if lessons %}<ul class="rows">{% for l in lessons[:8] %}
+      <li><span class="time">{{ l.start | when('%a %d %b') }}</span><span class="grow">{{ l.start | when('%H:%M') }} – {{ l.end | when('%H:%M') }}
+        <span class="sub">{{ l.location }}</span></span>{% if l.note %}<span class="tag soon">{{ l.note }}</span>{% endif %}</li>
+    {% endfor %}</ul>{% else %}{{ empty('No coming lessons in the timetable.', 'calendar') }}{% endif %}
+  </section>
+  {% if c.summary %}
+  <section class="card span2 cat-learn">
+    <div class="card-head"><div class="title">{{ icon('book') }}<h2>About the course</h2></div></div>
+    <p>{{ c.summary }}</p>
+  </section>
+  {% endif %}
+  <section class="card span2 cat-learn">
+    <div class="card-head"><div class="title">{{ icon('link') }}<h2>Course page in Moodle</h2></div></div>
+    {% if items %}
+      <div class="grid g2">
+      {% for section, group in items %}
+        <div><h3 style="margin-top:4px">{{ section or 'General' }}</h3>
+          <ul class="rows">{% for it in group %}
+            <li><span class="grow">{% if it.url %}<a href="{{ it.url }}" target="_blank" rel="noopener">{{ it.name }}</a>{% else %}{{ it.name }}{% endif %}</span>
+              <span class="tag">{{ it.kind }}</span></li>
+          {% endfor %}</ul></div>
+      {% endfor %}
+      </div>
+    {% else %}{{ empty('Read by the Moodle token sync (Settings).', 'link') }}{% endif %}
+  </section>
+</div>
+{% endblock %}

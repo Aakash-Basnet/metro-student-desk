@@ -1,0 +1,243 @@
+"""RETRIEVAL: keyword search, vector search, and the two merged by reciprocal rank fusion (RRF).
+
+Keyword (SQLite FTS5, BM25): exact words, course codes, room numbers, acronyms ("OMA", "MPA1010").
+Vector (embeddings, cosine): the meaning, when the words differ ("I can't concentrate" -> the study psychologist).
+RRF merges the two by rank, not by score: a BM25 score and a cosine similarity are not on the same scale.
+"""
+import re
+import threading
+
+from ..db import query, setting
+from . import embeddings
+
+RRF_K = 60
+CANDIDATES = 20          # from each search before the fusion
+PER_DOCUMENT = 2         # at most this many chunks of one page in the answer, so the sources vary
+MIN_COSINE = 0.45        # a signal, not a calibrated probability: below it a vector match alone is weak
+MIN_COVERAGE = 0.34      # the share of the question's words the best chunk has, for a keyword-only match
+
+STOP = set('''a an and are as at be been but by can could do does did for from had has have how i if in into is it its me my of on or
+our so that the their them then there these they this to was we were what when where which who why will with would you your
+please tell about get got need want find know any some there's what's i'm im should shall may might also just than'''.split())
+
+
+def terms(q):
+    words = re.findall(r'\w+', q.lower())
+    return [w for w in dict.fromkeys(words) if w not in STOP and (len(w) > 1 or w.isdigit())]
+
+
+def match_expr(q):
+    """The FTS5 query: every meaningful word, quoted (no FTS syntax from the user gets through), any of them may match."""
+    return ' OR '.join('"' + t.replace('"', '') + '"' for t in terms(q))
+
+
+def keyword(q, k=CANDIDATES, source=None):
+    expr = match_expr(q)
+    if not expr:
+        return []
+    sql = ('SELECT f.rowid AS id, bm25(kb_fts, 4.0, 2.0, 1.0) AS score FROM kb_fts f '
+           'JOIN kb_chunks c ON c.id = f.rowid JOIN kb_documents d ON d.id = c.document_id WHERE kb_fts MATCH ?')
+    args = [expr]
+    if source:
+        sql += ' AND d.source = ?'
+        args.append(source)
+    sql += ' ORDER BY score LIMIT ?'
+    args.append(k)
+    return [(r['id'], -r['score']) for r in query(sql, args)]   # bm25(): lower is better
+
+
+# ------------------------------------------------------------------ vectors: kept in memory, loaded again when the index changes
+
+_cache = {'key': None, 'ids': [], 'vecs': [], 'sources': [], 'faiss': None}
+_lock = threading.Lock()
+
+try:  # optional: with faiss-cpu installed, the vectors go into a FAISS index; without it, an exact scan in Python
+    import faiss            # noqa: F401
+    import numpy as np
+    FAISS = True
+except ImportError:
+    FAISS = False
+
+
+def engine():
+    """What the vector search runs on, for the Helpdesk page (never claimed when it is not so)."""
+    return 'FAISS IndexFlatIP (exact inner product)' if FAISS else 'exact scan in Python (FAISS not installed)'
+
+
+def _vectors():
+    from ..db import db_path
+    key = (db_path(), setting('kb_version', 0), embeddings.model())   # the demo and the real data each keep their own
+    with _lock:
+        if _cache['key'] != key:
+            rows = query('SELECT c.id, c.embedding, d.source FROM kb_chunks c JOIN kb_documents d ON d.id = c.document_id '
+                         'WHERE c.embedding IS NOT NULL AND c.embed_model = ?', (embeddings.model(),))
+            vecs = [embeddings.unpack(r['embedding']) for r in rows]
+            index = None
+            if FAISS and vecs:
+                mat = np.array(vecs, dtype='float32')
+                index = faiss.IndexFlatIP(mat.shape[1])   # normalised vectors: inner product = cosine
+                index.add(mat)
+            _cache.update(key=key, ids=[r['id'] for r in rows], vecs=vecs, sources=[r['source'] for r in rows], faiss=index)
+        return _cache['ids'], _cache['vecs'], _cache['sources'], _cache['faiss']
+
+
+def vector(q, k=CANDIDATES, source=None, qvec=None):
+    """[(chunk id, cosine)]; empty when there is no embedding model or no vectors yet."""
+    ids, vecs, sources, index = _vectors()
+    if not ids:
+        return []
+    if qvec is None:
+        if not embeddings.available():
+            return []
+        qvec = embeddings.embed([q])[0]
+    if index is not None:
+        found = k * 4 if source else k            # a source filter is applied after: ask for more
+        sims, rows = index.search(np.array([qvec], dtype='float32'), min(found, len(ids)))
+        scored = [(ids[r], float(sim)) for sim, r in zip(sims[0], rows[0]) if r >= 0 and (not source or sources[r] == source)]
+        return scored[:k]
+    scored = []
+    for cid, v, s in zip(ids, vecs, sources):
+        if source and s != source:
+            continue
+        scored.append((cid, sum(a * b for a, b in zip(qvec, v))))
+    scored.sort(key=lambda x: x[1], reverse=True)
+    return scored[:k]
+
+
+def rrf(rankings, k=RRF_K):
+    """RRF(d) = sum over the searches of 1 / (k + rank of d in that search)."""
+    scores = {}
+    for ranking in rankings:
+        for rank, cid in enumerate(ranking, start=1):
+            scores[cid] = scores.get(cid, 0.0) + 1.0 / (k + rank)
+    return sorted(scores, key=scores.get, reverse=True), scores
+
+
+def chunks_by_id(ids):
+    if not ids:
+        return {}
+    rows = query(f"SELECT c.id, c.heading, c.text, c.chunk_index, d.id AS document_id, d.title, d.url, d.source, d.category, "
+                 f"d.fetched_at FROM kb_chunks c JOIN kb_documents d ON d.id = c.document_id WHERE c.id IN ({','.join('?' * len(ids))})",
+                 list(ids))
+    return {r['id']: dict(r) for r in rows}
+
+
+def coverage(q, chunk):
+    ts = terms(q)
+    if not ts:
+        return 0.0
+    hay = f"{chunk['title']} {chunk['heading']} {chunk['text']}".lower()
+    stem = lambda t: t if len(t) <= 5 else t[:max(5, len(t) - 3)]  # noqa: E731 - "registering" finds "registration"
+    return sum(1 for t in ts if stem(t) in hay) / len(ts)
+
+
+RERANK_TOP = 15
+
+
+def rerank(q, chunks):
+    """The local model reads the fused top passages and says which ones answer the question, best first (numbers back).
+    Those come first, in its order; the rest keep the fused order. Any trouble: the fused order stays."""
+    from ..ai import llm
+    lines = [f"{i}. {c['title']}{' — ' + c['heading'] if c['heading'] else ''}: {' '.join(c['text'].split())[:280]}"
+             for i, c in enumerate(chunks, 1)]
+    try:
+        out = llm.ask_json('You judge search results for a university student. JSON only.', '\n'.join([
+            f'Question: {q}', '', 'Passages:', *lines, '',
+            'Which passages actually help answer the question? Give their numbers, the most useful first. '
+            'Leave out passages that only share words with the question.',
+            'Answer with JSON: {"best": [3, 1]}']), num_predict=120, timeout=60, temperature=0)
+        best = [int(x) for x in out.get('best') or [] if str(x).isdigit() and 1 <= int(x) <= len(chunks)]
+    except (llm.AIUnavailable, ValueError, TypeError):
+        return chunks
+    order = list(dict.fromkeys(best)) + [i for i in range(1, len(chunks) + 1) if i not in best]
+    return [chunks[i - 1] for i in order]
+
+
+def hypothetical(q):
+    """HyDE: a short passage the model imagines would answer the question, in a student guide's words. It is ONLY used to
+    search (it bridges "overwhelmed" to "support, someone to listen"); it is never shown and never cited."""
+    from ..ai import llm
+    try:
+        out = llm.ask_json('You write short passages for a university student guide. JSON only.', '\n'.join([
+            f'Question of a student: {q}',
+            "Write the passage of a university's student guide that would answer it, in 2 to 3 sentences, with the usual names "
+            'of the services and words a guide uses. It is only used to search; do not mind if a detail is not exact.',
+            'Answer with JSON: {"passage": "..."}']), num_predict=160, timeout=60, temperature=0.2)
+        return ' '.join(str(out.get('passage') or '').split())[:700]
+    except llm.AIUnavailable:
+        return ''
+
+
+def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
+    """The evidence for a question: {'chunks': [...], 'mode': used, 'signals': {...}, 'enough': bool}.
+
+    mode: 'hybrid' (both, fused), 'keyword' or 'vector'. Hybrid falls back to keyword-only without an embedding model.
+    """
+    kw = keyword(q, source=source) if mode in ('hybrid', 'keyword') else []
+    vec = []
+    if mode in ('hybrid', 'vector'):
+        try:
+            vec = vector(q, source=source)
+        except Exception:  # noqa: BLE001 - Ollama stopped mid-way: keyword-only
+            vec = []
+    used = mode if mode != 'hybrid' else ('hybrid' if vec else 'keyword')
+    rankings = [r for r in ([c for c, _ in kw], [c for c, _ in vec]) if r]
+    if expand is None:
+        expand = mode == 'hybrid' and bool(setting('kb_expand', True))   # measured: Recall@3 25 -> 26, MRR 0.79 -> 0.87
+    if expand and vec:
+        from ..ai import llm
+        hyp = hypothetical(q) if llm.ready() else ''
+        if hyp:
+            # the imagined passage searched by meaning is a THIRD vote: it cannot overrule the question's own two searches
+            try:
+                hv = vector(hyp, source=source)
+            except Exception:  # noqa: BLE001
+                hv = []
+            if hv:
+                rankings.append([c for c, _ in hv])
+                vec = vec + [x for x in hv if x[0] not in dict(vec)]
+                used = 'hybrid+hyde'
+    order, fused = rrf(rankings)
+    meta = chunks_by_id(order[:CANDIDATES * 2])
+    kw_rank = {c: i for i, (c, _) in enumerate(kw, 1)}
+    vec_rank = {c: i for i, (c, _) in enumerate(vec, 1)}
+    cos = dict(vec)
+    if rerank_on is None:
+        rerank_on = mode == 'hybrid' and bool(setting('kb_rerank', False))
+    if rerank_on and kw + vec:
+        from ..ai import llm
+        if llm.ready():
+            top = [meta[c] for c in order if c in meta][:RERANK_TOP]
+            ranked = [c['id'] for c in rerank(q, top)]
+            # the model's order is a THIRD vote in the fusion (next to keyword and semantic), not the final word:
+            # it lifts a page both searches missed, but cannot overrule two searches that agree
+            order, fused = rrf([r for r in ([c for c, _ in kw], [c for c, _ in vec], ranked) if r])
+    picked, per_doc = [], {}
+    for cid in order:
+        c = meta.get(cid)
+        if not c or per_doc.get(c['document_id'], 0) >= PER_DOCUMENT:
+            continue
+        per_doc[c['document_id']] = per_doc.get(c['document_id'], 0) + 1
+        c.update(rrf=round(fused[cid], 5), keyword_rank=kw_rank.get(cid), vector_rank=vec_rank.get(cid),
+                 cosine=round(cos[cid], 3) if cid in cos else None)
+        picked.append(c)
+        if len(picked) >= k:
+            break
+    best_cos = max((x[1] for x in vec), default=None)
+    cover = coverage(q, picked[0]) if picked else 0.0
+    # Is there enough evidence? Signals, not probabilities: a strong vector match, or the keywords cover the question.
+    enough = bool(picked) and ((best_cos is not None and best_cos >= MIN_COSINE) or (bool(kw) and cover >= MIN_COVERAGE))
+    return {'chunks': picked, 'mode': used, 'enough': enough,
+            'signals': {'keyword_hits': len(kw), 'vector_hits': len(vec), 'best_cosine': round(best_cos, 3) if best_cos else None,
+                        'coverage': round(cover, 2)}}
+
+
+def ranked_documents(q, mode, k=3):
+    """The first k distinct pages for a question (for the evaluation). mode 'rerank' = hybrid + the model's reranking."""
+    r = search(q, k=CANDIDATES, mode='hybrid' if mode in ('rerank', 'hyde') else mode, rerank_on=(mode == 'rerank'),
+               expand=(mode == 'hyde'))
+    urls = []
+    for c in r['chunks']:
+        if c['url'] not in urls:
+            urls.append(c['url'])
+    return urls[:k], r['mode']

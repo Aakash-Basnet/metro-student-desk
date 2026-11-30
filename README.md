@@ -1,0 +1,200 @@
+# Metro Study Desk
+
+A small Flask app that puts a Metropolia student's timetable, Moodle assignments and deadlines in one place. A local AI model plans the work, writes the reminders, says what to study today, and turns a course into a study roadmap.
+
+![A 50-second tour of Metro Study Desk: Today, the assistant, a roadmap tree and Metro Helpdesk](screenshots/tour.gif)
+
+*A 50-second tour on the demo data, recorded from the real app with the real local AI: Today, the assistant answering with cards and acting (a reminder at a time), a Metropolia question with sources, a roadmap's tree, and Metro Helpdesk with its diagram.*
+
+Developed locally as a prototype; the repository starts at the first complete version. How it was built, the decisions and the problems solved are in [DEVELOPMENT.md](DEVELOPMENT.md); the full documentation is in [Metro_Study_Desk_Documentation.docx](Metro_Study_Desk_Documentation.docx).
+
+## The problem
+
+A Metropolia student's week is spread over several systems:
+- The timetable is in Lukkarikone.
+- The assignments sit on a separate Moodle page for every course, each with its own deadline.
+
+Nothing shows all of it together, or says whether the next weeks are too full. So deadlines come as a surprise, work is started too late, and the planning is left to the student, every week, by hand.
+
+## The AI solution
+
+The app reads the student's own data, with their own access:
+- the Lukkarikone iCal link;
+- a Moodle token, or Moodle's calendar export link.
+
+From there a local model (Qwen 3 4B through [Ollama](https://ollama.com)) works on it. Nothing leaves the computer.
+
+| What the AI does | How |
+| --- | --- |
+| **Plans every assignment** | After each sync, every new deadline gets 2 to 5 concrete steps on days before it. The model sees each day's lesson hours and the work already planned on it, so it avoids full days. |
+| **Writes the reminders** | Two per deadline (3 days and 1 day before). The model writes the second one from what the assignment asks. |
+| **What to study today** | The two closest deadlines (with today's step of their plan) and one open topic of a roadmap, chosen by the code; the model only words each one as a concrete action that fits the free time. Dates are worked out by the code. |
+| **Study roadmap of a course** | Built from the course's own Moodle page (its sections and activities), a PDF of the course, or a few words. The model works in small steps: first the outline, then the outcomes of one stage at a time. |
+| **Assistant** (Ask AI, bottom right) | A chat that answers from the app's data through tools: deadlines, a course's assignments, mark one handed in, a day's classes, what to study, add, tick off, move and delete reminders, notes, roadmaps, and a search of Metro Helpdesk. |
+| **Metro Helpdesk (hybrid RAG)** | Answers questions about Metropolia (the Student's Guide, the library guides, the IT Services wiki) and about the student's own courses and assignments, only from those sources and with links to them. When the sources do not say, it says so. |
+
+### Metro Helpdesk: hybrid retrieval-augmented generation
+
+```
+question ─┬─ keyword search (SQLite FTS5, BM25) ──┐
+          └─ vector search (bge-m3, cosine) ──────┴─ reciprocal rank fusion ─ top 5 passages ─ grounded answer ─ checked citations
+```
+
+- **Sources:** a curated set of public student-service pages, read slowly and politely (robots.txt and its Crawl-delay, 1.5 s between pages, the sitemap first, conditional requests with ETag / Last-Modified, a hash of the cleaned text so an unchanged page is not indexed again). The curricula site (opinto-opas) is left out: it answers every request with a JavaScript browser check, and the app does not work around it.
+- **Cleaning and chunking:** menus, footers, cookie banners and author lists are dropped; headings, paragraphs, lists and tables are kept. Chunks of about 300 words follow the headings, with 50 words of overlap.
+- **Why hybrid:** university questions mix exact terms ("MPA1010", "OMA", "MFA") with meaning ("I can't concentrate"). Keyword search finds the first, vector search the second. Reciprocal rank fusion merges the two lists by rank, because a BM25 score and a cosine similarity are not on the same scale.
+- **Grounded answers:** each passage gets an id (S1, S2, …). The model cites ids, never URLs; the code keeps only ids it really gave and makes the links from the stored metadata. Text inside a page is treated as data, not as instructions.
+- **Not found is an answer:** with no strong match (no good vector match and the keywords cover too little of the question) the answer says it could not verify it. These are signals, not calibrated probabilities.
+- **Without the model:** the search still runs keyword-only and the answer quotes the best passages with their sources ("Rules").
+- **Question expansion (HyDE):** the model imagines a short guide passage for the question; it is searched by meaning as a
+  third vote in the fusion, only to search (never shown or cited). It bridges a student's words and the guide's: measured,
+  Recall@3 25 → 26 of 28 and MRR 0.79 → 0.87. A reranker was measured too and left off (no clear gain with this model).
+- **Evaluation:** `metro/rag/eval_set.json` holds labelled questions. `flask --app app kb eval` (or Run on the Metro Helpdesk page) reports Recall@3 and MRR for keyword-only, vector-only and hybrid search.
+
+### The code checks what the model gives
+
+A small model makes mistakes, so the code checks everything it returns before saving it:
+- No step is placed before today or after the deadline.
+- Minutes are clamped, and duplicate topics are removed.
+- Dates like "Friday" are worked out by the code, not the model.
+- A question about deadlines or classes always runs its tool first, so the answer comes from real data.
+
+When Ollama is not running, the same features run on plain rules, and the page says so ("rules" instead of "AI").
+
+## Features
+
+The pages are grouped in the sidebar:
+
+Every kind of thing has one colour, used the same way on every page (its sidebar icon, its card's icon, its tags): classes teal, deadlines amber, exams violet, study and AI yellow, courses and degree green, Metro Helpdesk pink, late red. The busy pages read in an F: a summary across the top, then what to do down the left and when and where on the right.
+
+- **Overview**
+  - **Today:** one sentence and four numbers across the top (late, due in 7 days, classes today, the next exam), then what to study today. Below: deadlines and tasks on the left, the day's classes, exams and timetable changes on the right.
+  - **Look ahead:** the next four weeks, how full each is (lesson hours plus the work due, against your waking hours).
+- **Coursework**
+  - **Assignments:** grouped as late, due in 2 days, this week, later. Each has its AI plan with steps to tick. Exams have their own cards. Assignments a sync found already handed in are noted once and kept under Handed in.
+  - **Classes:** the week's grid, each course as a bar from its first to its last lesson, and your own exams and events (a retake, a group meeting), which a timetable sync never removes.
+  - **Courses:** every course. Open one for **this week in the course** (its lessons, the homework due, the roadmap's next open topic), its quick notes, its Moodle sections by date, its assignments and lessons.
+- **Learning**
+  - **Roadmaps:** the model orders a course's topics into stages and says which earlier topics each one builds on. A topic stays **locked** until those are done, and a **tree** shows the path from the first topic to the course's final goal. Ask the assistant ("make me a roadmap for Mobile Application Development") or build one from the Roadmaps page.
+  - **Degree:** import your degree programme (a JSON file of its groups and courses) to see the credits still missing in each group; credits passed and running; courses by group (edit them in place); a transcript paste that marks courses passed.
+- **Metropolia**
+  - **Metro Helpdesk:** ask the sources (hybrid, keyword-only or semantic-only), see how each answer was found (each passage's keyword rank, semantic rank and fused score), what is indexed, the evaluation, and a diagram of the hybrid system.
+- **Ask AI:** the assistant, in the bottom-right corner of every page. Its answers come as organised cards built from the real data, and about Metropolia with links to their sources. It can also act: add, tick off, move and delete reminders, mark an assignment handed in, build a roadmap, save a quick note and find your latest note on a course or chapter. It never says it did something it did not.
+- **Quick notes:** a line or three on a course (and a chapter), from the course page, Today or the assistant.
+- **Notifications** (off by default): a morning summary, a deadline-day alert, and a reminder at its time (reminders can have a time),
+  in the browser while the app is open.
+- **Sources kept fresh, cheaply:** Metro Helpdesk asks each site's sitemap which pages changed and reads only those (a check takes about a second when nothing changed), daily on its own (the wiki weekly), and says when it last checked.
+- **Demo data:** the switch at the top right of every page shows a made-up semester, or your own data again.
+- **Settings:** connect the timetable and Moodle, the local AI, and preferences.
+- **Themes:** a mild light theme by default (palette #071b2b, #167d8d, #b9e4e8, #eeeeee), and a dark one or the system's when you pick it.
+
+## Screenshots
+
+The screenshots use the demo data (the **Demo data** switch at the top right), which has its own database. The courses,
+lessons and assignments are made up. The plans, reminders, the roadmap and the assistant's answers were really produced by the
+local model.
+
+**Today**, in the light theme (the default) and the dark one:
+
+| Light | Dark |
+| --- | --- |
+| ![Today, light](screenshots/01-today-light.png) | ![Today, dark](screenshots/01-today-dark.png) |
+
+**Every other page, in the dark theme:**
+
+| | |
+| --- | --- |
+| ![Assignments](screenshots/02-assignments-dark.png) | ![Classes](screenshots/03-classes-dark.png) |
+| ![Courses](screenshots/04-courses-dark.png) | ![A course: this week, notes, Moodle](screenshots/05-course-dark.png) |
+| ![Look ahead](screenshots/06-look-ahead-dark.png) | ![Roadmaps](screenshots/08-roadmaps-dark.png) |
+| ![A roadmap: the tree](screenshots/07-roadmap-tree-dark.png) | ![A roadmap: the list](screenshots/07-roadmap-list-dark.png) |
+| ![Degree](screenshots/09-degree-dark.png) | ![Settings](screenshots/10-settings-dark.png) |
+| ![Metro Helpdesk](screenshots/13-helpdesk-dark.png) | ![The assistant: a Metropolia answer with sources](screenshots/11-assistant-dark.png) |
+| ![The assistant: suggested questions](screenshots/14-chat-start-dark.png) | ![The assistant: deadlines and classes as cards](screenshots/15-chat-due-dark.png) |
+| ![The assistant: what to study](screenshots/16-chat-study-dark.png) | ![The assistant acts: a reminder at a time, a note](screenshots/17-chat-actions-dark.png) |
+
+The app is a desktop web app (there is no phone version).
+
+## Run it
+
+Requires Python 3.11 or newer.
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+
+# the local model (optional: without it the rules are used)
+ollama pull qwen3:4b-instruct
+
+ollama pull bge-m3              # the embedding model for Metro Helpdesk (optional: keyword-only without it)
+pip install faiss-cpu           # optional: a FAISS index for the vectors (without it, an exact scan)
+
+# YOUR app (your own data, instance/metro.db)
+flask --app app kb crawl        # read the public Metropolia pages (slow on purpose: about 15 minutes)
+flask --app app kb eval         # Recall@3 and MRR: keyword vs vector vs hybrid
+flask --app app run             # http://127.0.0.1:5000
+
+# THE DEMO (a made-up semester in its own database, instance/demo.db; never mixed with your data)
+# In the app: the "Demo data" switch at the top right shows it, or your data again (nothing is deleted).
+flask --app app seed --reset    # optional: refill the demo with AI-made plans and a roadmap (needs Ollama)
+flask --app demo kb copy instance/metro.db   # optional: give the demo the Metropolia pages already read
+flask --app demo run --port 5056             # optional: the demo alone, on its own port
+```
+
+To use your own data, open **Settings** in your app:
+- **Timetable:** Lukkarikone, your timetable, Export (iCal). Add one link per timetable (your group, an elective…).
+- **Moodle deadlines:** Moodle, Calendar, Export calendar, All events, Get calendar URL. Several links are fine.
+- **Optional, not used in this setup:** a Moodle token gives handed-in status, grades and course pages (it needs a Security key).
+
+The links are encrypted with a key in `instance/`; the page shows only their site and last characters, and an error never repeats a link.
+If demo rows ever got into your own data: `flask --app app clean-demo` (a backup is made first).
+
+Tests: `python -m pytest`
+
+## How it is built
+
+```
+app.py                 entry point (flask --app app run)
+metro/
+  __init__.py          create_app: config, SQLite, routes, the background sync
+  db.py                the SQLite schema and small helpers
+  timetable.py         Lukkarikone iCal: lessons, moved and cancelled lessons, course codes
+  moodle.py            Moodle web service (courses, assignments, hand-in status, course pages) and the calendar link
+  planner.py           assignments by date, exams, class bars, the four-week look ahead, the degree
+  transcript.py        transcript lines -> passed courses
+  sync.py              runs every source, then the AI tasks; the background loop
+  ai/llm.py            the Ollama client (JSON answers and tool-calling chat)
+  ai/tasks.py          AI tasks: assignment plans, reminders, what to study today
+  ai/roadmap.py        the roadmap builder (outline, then stage by stage, in a background thread)
+  ai/bot.py            the assistant and its tools (search_knowledge is the RAG search)
+  ai/blocks.py         the assistant's answers as organised cards, built from the tools' real results
+  rag/sources.py       the curated sources and the crawl rules
+  rag/ingest.py        the polite crawler (robots.txt, sitemap, ETag, content hash), in a background thread
+  rag/clean.py         HTML to sections of text: page chrome dropped, headings kept
+  rag/chunking.py      heading-aware chunks with overlap
+  rag/embeddings.py    bge-m3 through Ollama; normalised float32 vectors
+  rag/index.py         documents, chunks, the FTS5 index and the vectors in SQLite
+  rag/search.py        keyword (BM25), vector (cosine), reciprocal rank fusion, the evidence signals
+  rag/answer.py        the grounded answer, checked citations, the not-found fallback
+  rag/mydata.py        the student's own courses, assignments, roadmaps and degree as documents
+  rag/evaluate.py      Recall@3 and MRR over eval_set.json
+  templates/, static/  server-rendered pages; one stylesheet with a dark and a light theme; no framework
+tests/                 pytest: parsing, sync, planning checks, the roadmap assembly, the pages, the bot's tools, the RAG pipeline
+```
+
+## Privacy
+
+- Everything stays on the student's computer: the database, the model, and the encrypted token and links.
+- Teachers' names from the timetable are not stored.
+- Moodle files are not downloaded.
+- OMA (Peppi) is not scraped. It has no export, so the transcript is pasted by the student.
+- Metro Helpdesk reads only public pages, and skips author lists and blog posts (no staff names in bulk). The student's own data is indexed and embedded on this computer only.
+
+## What is next
+
+- **OMA (student services):** waiting for Metropolia's answer on whether reading one's own OMA pages is allowed. Nothing is built until then.
+- **More sources for Metro Helpdesk:** the main website and other pages, once Metropolia allows it; the curricula (opinto-opas) are left out
+  because they answer every request with a browser check.
+- **A Moodle token** (an optional extension, already in the code): it would add handed-in status, grades and every course's page.
+  This setup uses the calendar export link, which every student can make.

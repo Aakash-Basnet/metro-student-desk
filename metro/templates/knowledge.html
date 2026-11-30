@@ -1,0 +1,306 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import empty %}
+{% from '_icons.html' import icon %}
+{% block title %}Metro Helpdesk{% endblock %}
+{% block heading %}Metro Helpdesk{% endblock %}
+{% block intro %}<p>Ask about Metropolia or your own courses. Every answer shows its sources.</p>{% endblock %}
+{% block body %}
+{% set total_docs = stats.values() | sum(attribute='docs') %}
+
+{# the top line of the F: ask #}
+<section class="card cat-info" id="ask" data-url="{{ url_for('main.api_ask') }}">
+  <div class="card-head"><div class="title">{{ icon('search') }}<div><span class="eyebrow">Ask</span><h2>Ask the sources</h2></div></div>
+    <div class="modes" role="radiogroup" aria-label="Search">
+      {% for m, t, tip in [('hybrid', 'Hybrid', 'Keyword and semantic search together, merged by rank (recommended)'),
+                           ('keyword', 'Keyword', 'Only the exact words: SQLite FTS5, ranked by BM25'),
+                           ('vector', 'Semantic', 'Only the meaning: the question and the passages as vectors (embeddings)')] %}
+        <label title="{{ tip }}"><input type="radio" name="mode" value="{{ m }}" {{ 'checked' if m == 'hybrid' }}>{{ t }}</label>
+      {% endfor %}
+    </div>
+  </div>
+  <p class="hint mode-help"><b>Hybrid</b> uses both searches (best) · <b>Keyword</b> finds the exact words, codes and room numbers ·
+    <b>Semantic</b> finds the same meaning in other words. Try one alone to compare.</p>
+  <form class="ask-box" id="ask-form">
+    <input id="ask-q" maxlength="1000" placeholder="e.g. How do I enrol for the next academic year?" autocomplete="off" aria-label="Question">
+    <button class="primary">{{ icon('send', 'sm') }} Ask</button>
+  </form>
+  <div class="examples">
+    {% for label, cat, qs in [('Metropolia', 'cat-info', ['How do I enrol for the academic year?', 'Can I get more time to finish my degree?', 'How do I change my password?', 'Where can I find e-books?']),
+                              ('Your courses', 'cat-learn', ['What does the ER diagram assignment ask?', 'What is in week 3 of Databases?'])] %}
+      <div class="ex-row {{ cat }}"><span class="ex-label">{{ label }}</span>
+        <div class="chips">{% for q in qs %}<button type="button" data-q="{{ q }}"><span class="d"></span>{{ q }}</button>{% endfor %}</div></div>
+    {% endfor %}
+  </div>
+  {% if not total_docs %}<p class="hint">Nothing indexed yet. Read the sources first (right).</p>{% endif %}
+</section>
+
+<div class="f-cols" style="margin-top:16px">
+  {# the stem: the answer and its evidence #}
+  <div>
+    {# until the first question: what will appear here #}
+    <section class="card cat-plain answer-placeholder" id="result-hint">
+      <div class="card-head"><div class="title">{{ icon('bot') }}<div><span class="eyebrow">Answer</span><h2>Your answer appears here</h2></div></div></div>
+      <p class="muted" style="margin:0">Ask above, or pick an example. You get a short answer, the pages it comes from, and how each
+        page was found. {% if not total_docs %}First read the sources (right): it takes about 10 minutes once, then only changes are read.{% endif %}</p>
+    </section>
+    <section class="card cat-info" id="result" hidden>
+      <div class="card-head"><div class="title">{{ icon('bot') }}<div><span class="eyebrow">Answer</span><h2 id="r-q"></h2></div></div>
+        <span id="r-by"></span></div>
+      <div class="msg assistant answer-box" id="r-answer"></div>
+      {# keep an answer: its first lines and its sources become a quick note on a course #}
+      <form method="post" action="{{ url_for('main.note_add') }}" class="row save-note" id="save-note" hidden>
+        <input type="hidden" name="next" value="{{ url_for('main.knowledge') }}">
+        <input type="hidden" name="text" id="save-note-text"><input type="hidden" name="chapter" id="save-note-chapter">
+        <select name="course" required aria-label="Course" style="max-width:280px"><option value="">Save as a note on…</option>
+          {% for c in note_courses %}<option value="{{ c.code }}">{{ c.name or c.code }}</option>{% endfor %}</select>
+        <button class="small">{{ icon('plus', 'sm') }} Save as note</button>
+      </form>
+      <details class="how">
+        <summary>How it was found</summary>
+        <p class="hint" id="r-signals"></p>
+        <table id="r-table"><thead><tr><th>#</th><th>Passage</th><th class="num">Keyword rank</th><th class="num">Semantic rank</th><th class="num">Fused score</th></tr></thead><tbody></tbody></table>
+      </details>
+    </section>
+
+
+  </div>
+
+  {# the right column: what is indexed, and how well it is found #}
+  <div>
+    <section class="card cat-info" id="sources">
+      <div class="card-head"><div class="title">{{ icon('globe') }}<div><span class="eyebrow">Sources</span><h2>What is indexed</h2></div></div></div>
+      {% for s in sources %}
+        {% set st = stats.get(s.key) %}
+        <div class="src-row">
+          <span><strong><a href="{{ s.start }}" target="_blank" rel="noopener">{{ s.name }}</a></strong>
+            {% set ck = checked.get(s.key) %}
+            <span class="sub">{% if st %}{{ st.docs }} pages{% if ck %} · checked {{ ck.at | ago }} · {{ ck.changed }} changed{% else %} · read {{ st.fetched | ago }}{% endif %}{% else %}Not read yet{% endif %}</span>
+            {% if st and next_checks[s.key] %}<span class="sub">Next check {{ next_checks[s.key] | until }}{{ ' (weekly: no sitemap)' if s.key == 'it-services' }}</span>{% endif %}</span>
+          <span class="tag {{ 'ok' if st else '' }}">{{ 'ready' if st else 'empty' }}</span>
+        </div>
+      {% endfor %}
+      {% set mine = stats.get('my-data') %}
+      <div class="src-row">
+        <span><strong>{{ names['my-data'] }}</strong>
+          <span class="sub">{% if mine %}{{ mine.docs }} items · courses, assignments, roadmaps{% else %}Not indexed yet{% endif %}</span></span>
+        <form method="post" action="{{ url_for('main.knowledge_mydata') }}"><button class="small">{{ icon('refresh', 'sm') }} Update</button></form>
+      </div>
+      {% for s in skipped %}
+        <div class="src-row"><span><strong class="muted">{{ s.name }}</strong><span class="sub">Left out: the site blocks simple readers</span></span><span class="tag">skipped</span></div>
+      {% endfor %}
+
+      <div id="crawl" data-url="{{ url_for('main.knowledge_progress') }}" data-running="{{ '1' if progress.running else '' }}" style="margin-top:14px">
+        {% if progress.running %}
+          <p class="hint"><span class="tag soon">reading</span> <span id="crawl-step">{{ progress.step }} {{ progress.done }}/{{ progress.total }}</span></p>
+        {% else %}
+          <div class="row" style="align-items:center">
+            <form method="post" action="{{ url_for('main.knowledge_crawl') }}">
+              <button class="primary" title="Only new and changed pages (the sitemaps say which)">{{ icon('refresh', 'sm') }} Read changes</button></form>
+            <form method="post" action="{{ url_for('main.knowledge_crawl') }}" onsubmit="return confirm('Read every page again? It takes about 10 minutes.')">
+              <input type="hidden" name="full" value="1"><button class="small">Read everything again</button></form>
+          </div>
+          <p class="hint">{% if not embed_ok %}Keyword-only until you run <span class="code">ollama pull {{ embed_model }}</span>. {% endif %}A change check asks each site's sitemap which pages changed since they were read: seconds when nothing did.</p>
+          <form method="post" action="{{ url_for('main.knowledge_auto') }}" class="auto-check">
+            {% if not kb_auto %}<input type="hidden" name="on" value="1">{% endif %}
+            <button class="small ghost" type="submit"><span class="sw {{ 'on' if kb_auto }}"><span></span></span>
+              Check for changes on their own {{ '(daily; the wiki weekly)' if kb_auto else '(off)' }}</button></form>
+          {% if progress.step == 'Failed' %}<p class="hint"><span class="tag late">failed</span> {{ progress.error }}</p>{% endif %}
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card cat-learn" id="eval" style="margin-top:16px">
+      <div class="card-head"><div class="title">{{ icon('gauge') }}<div><span class="eyebrow">Evaluation</span><h2>Is the right page found?</h2></div></div>
+        <form method="post" action="{{ url_for('main.knowledge_eval') }}"><button class="small" {{ 'disabled' if not total_docs }}>Run</button></form></div>
+      {% if ev %}
+        {% set best = ev.methods.values() | selectattr('recall', 'defined') | map(attribute='recall') | max %}
+        <p class="muted" style="margin-bottom:12px">{{ ev.questions }} test questions · right page in the top {{ ev.k }}</p>
+        <div class="bars cat-info">
+          {% for m, r in ev.methods.items() %}
+            <div class="b {{ 'best' if r.recall is defined and r.recall == best }}"><strong>{{ {'keyword': 'Keyword', 'vector': 'Semantic', 'hybrid': 'Hybrid', 'rerank': '+ rerank', 'hyde': '+ HyDE'}.get(m, m) }}</strong>
+              {% if r.skipped %}<span class="hint" style="grid-column:span 2;margin:0">Needs the search model</span>
+              {% else %}<span class="track"><span style="width:{{ r.recall_pct }}%"></span></span>
+                <span class="num"><b>{{ r.recall }}/{{ ev.questions }}</b></span>{% endif %}</div>
+          {% endfor %}
+        </div>
+        <p class="hint" style="margin-top:12px">Run {{ ev.at | when('%d %b %H:%M') }}. "+ HyDE" (on in answers) adds an imagined
+          guide passage as a third vote; "+ rerank" (off: no clear gain with this model) adds the model's ranking instead.</p>
+      {% else %}
+        <p class="muted">Tests each search method on labelled questions.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+{# how it works, full width so the diagram fits #}
+<div style="margin-top:16px">
+    <section class="card cat-plain" id="how">
+      <div class="card-head"><div class="title">{{ icon('gauge') }}<div><span class="eyebrow">How it works</span><h2>From question to answer</h2></div></div></div>
+      <ol class="steps-list">
+        <li><b>Keyword search</b> finds the exact words, course codes and room numbers (SQLite FTS5, ranked by BM25)</li>
+        <li><b>Semantic search</b> finds the same idea in other words ({{ embed_model }} embeddings, searched in a vector index)</li>
+        <li><b>Question expansion (HyDE)</b> the model imagines a short guide passage for the question, and it is searched by meaning too: it bridges your words and the guide's (only used to search, never shown)</li>
+        <li><b>Reciprocal rank fusion</b> merges the lists by rank into the top 5 passages</li>
+        <li><b>The local model</b> ({{ ai.model }}) answers only from those passages and cites them</li>
+        <li><b>The code checks</b> every citation and contact detail; "not found" is said plainly, never guessed</li>
+      </ol>
+
+      <details class="how diagram-fold">
+        <summary>Show the diagram</summary>
+        {# where the hybrid search sits: the pages are indexed once (top), every question goes through the hybrid box (bottom) #}
+        <div class="flow">
+          <div class="lane-label">Once, when the sources are read</div>
+          <div class="lane">
+            <div class="fbox src">Public pages<small>Student's Guide · Library · IT wiki</small><small>+ your courses, assignments, roadmaps</small></div>
+            <span class="farrow">→</span>
+            <div class="fbox">Clean and chunk<small>menus dropped · ~{{ chunk_words }} words, {{ overlap_words }} overlap</small></div>
+            <span class="farrow">→</span>
+            <div class="fstack">
+              <div class="fbox idx kw">SQLite FTS5 index<small>words of every passage (porter stemming)</small></div>
+              <div class="fbox idx vec">{{ embed_model }} embeddings<small>one 1024-number vector per passage → {{ vector_engine }}</small></div>
+            </div>
+          </div>
+
+          <div class="lane-label">Every question</div>
+          <div class="lane">
+            <div class="fbox q">Your question</div>
+            <span class="farrow">→</span>
+            <div class="hybrid">
+              <span class="hybrid-label">The hybrid search</span>
+              <div class="fstack">
+                <div class="fbox kw">Keyword search<small>FTS5 MATCH, ranked by BM25</small></div>
+                <div class="fbox vec">Semantic search<small>question → {{ embed_model }} → nearest vectors (cosine)</small></div>
+                <div class="fbox vec">HyDE<small>an imagined guide passage → nearest vectors (a third vote)</small></div>
+              </div>
+              <span class="farrow">→</span>
+              <div class="fbox fuse">Reciprocal rank fusion<small>score = Σ 1 / ({{ rrf_k }} + rank)</small><small>top 5, at most 2 a page</small></div>
+            </div>
+            <span class="farrow">→</span>
+            <div class="fbox ai">{{ ai.model }}<small>answers from the passages, cites [S1], [S2]</small></div>
+            <span class="farrow">→</span>
+            <div class="fbox verify">Checked by code<small>only real sources, no made-up contacts</small><small>weak evidence → "not found"</small></div>
+          </div>
+        </div>
+      </details>
+    </section>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    const box = document.getElementById('ask');
+    const q = document.getElementById('ask-q');
+    const res = document.getElementById('result');
+    const out = document.getElementById('r-answer');
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const inline = (parent, text) => {
+      text.split(/\[(S\d+)\]/).forEach((part, i) => {
+        if (i % 2) parent.appendChild(el('span', 'ref', part.slice(1)));
+        else if (part) parent.appendChild(document.createTextNode(part));
+      });
+      return parent;
+    };
+    const byPage = (list) => {   // two passages of one page: one link with both numbers
+      const out = [];
+      list.forEach((s) => {
+        const g = out.find((x) => x.url === s.url);
+        if (g) { g.ids.push(s.id.slice(1)); g.title = s.title.split(' — ')[0]; }
+        else out.push({ ...s, ids: [s.id.slice(1)] });
+      });
+      return out;
+    };
+
+    // the same parts as in the chat: the first line, the list, the sources
+    const render = (r) => {
+      out.replaceChildren();
+      let list = null;
+      let lead = true;
+      r.answer.split('\n').map((l) => l.trim()).filter(Boolean).forEach((line) => {
+        const item = line.match(/^(?:[-•*]|\d+[.)])\s+(.*)$/);
+        if (item) {
+          if (!list) { list = el('ul'); out.appendChild(list); }
+          list.appendChild(inline(el('li'), item[1]));
+        } else {
+          list = null;
+          out.appendChild(inline(el('p', lead ? 'lead' : ''), line));
+        }
+        lead = false;
+      });
+      if (r.citations.length) {
+        const part = el('div', 'part');
+        part.appendChild(el('span', 'part-label', 'Sources'));
+        const srcs = el('div', 'srcs');
+        byPage(r.citations).forEach((c) => {
+          const a = el('a', c.source === 'my-data' ? 'cat-learn' : 'cat-info');
+          a.href = c.url;
+          const app = c.url.startsWith('/');
+          if (!app) { a.target = '_blank'; a.rel = 'noopener'; }
+          a.appendChild(el('b', null, c.ids.join(',')));
+          const t = el('span', null, c.title);
+          let where = 'In this app';
+          try { if (!app) where = new URL(c.url).hostname; } catch (e) { /* keep */ }
+          t.appendChild(el('small', 'muted', where));
+          a.appendChild(t);
+          srcs.appendChild(a);
+        });
+        part.appendChild(srcs);
+        out.appendChild(part);
+      }
+    };
+    const ask = async (text) => {
+      if (!text.trim()) return;
+      q.value = text;
+      const mode = box.querySelector('input[name=mode]:checked').value;
+      res.hidden = false;
+      document.getElementById('result-hint').hidden = true;
+      document.getElementById('r-q').textContent = text;
+      out.replaceChildren(el('p', 'muted', 'Looking it up…'));
+      document.getElementById('r-by').replaceChildren();
+      res.querySelector('tbody').replaceChildren();
+      document.getElementById('r-signals').textContent = '';
+      try {
+        const r = await fetch(box.dataset.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: text, mode }) }).then((x) => x.json());
+        if (r.error) { out.replaceChildren(el('p', null, r.error)); return; }
+        render(r);
+        // the note: the answer's first lines (no source marks) and where it came from, within a note's 300 characters
+        const lines = r.answer.split('\n').map((l) => l.replace(/^[-•*]\s+/, '').replace(/\s*\[S\d+\]/g, '').trim()).filter(Boolean);
+        const from = [...new Set(r.citations.map((c) => c.title.split(' — ')[0]))].join('; ');
+        let noteText = lines.join(' ');   // not 'text': that is ask()'s question
+        const tail = from ? ' (from: ' + from + ')' : '';
+        if (noteText.length + tail.length > 300) noteText = noteText.slice(0, 297 - tail.length).replace(/\s+\S*$/, '') + '…';
+        document.getElementById('save-note-text').value = noteText + tail;
+        document.getElementById('save-note-chapter').value = noteText ? 'From Metro Helpdesk' : '';
+        document.getElementById('save-note').hidden = r.insufficient_evidence || !r.citations.length;
+        document.getElementById('r-by').appendChild(el('span', 'tag ' + (r.insufficient_evidence ? 'soon' : r.made_by === 'ai' ? 'ai' : ''),
+          r.insufficient_evidence ? 'not found' : r.made_by === 'ai' ? 'AI' : 'Quoted'));
+        const s = r.retrieval.signals;
+        document.getElementById('r-signals').textContent = `Ran as ${r.retrieval.mode} · ${s.keyword_hits} keyword matches · ` +
+          `${s.vector_hits} semantic matches` + (s.best_cosine != null ? ` · best cosine similarity ${s.best_cosine}` : '');
+        r.retrieval.chunks.forEach((c) => {
+          const tr = document.createElement('tr');
+          [c.id.slice(1), c.title, c.keyword_rank ?? '–', c.vector_rank ?? '–', c.rrf.toFixed(3)].forEach((v, i) => tr.appendChild(el('td', i >= 2 ? 'num' : '', String(v))));
+          res.querySelector('tbody').appendChild(tr);
+        });
+      } catch (e) {
+        out.replaceChildren(el('p', null, 'The server did not answer.'));
+      }
+    };
+    document.getElementById('ask-form').addEventListener('submit', (e) => { e.preventDefault(); ask(q.value); });
+    box.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.q)));
+    // while the sources are read: follow the progress, reload at the end
+    const crawl = document.getElementById('crawl');
+    if (crawl.dataset.running) {
+      const poll = async () => {
+        try {
+          const p = await fetch(crawl.dataset.url).then((x) => x.json());
+          if (!p.running) return location.reload();
+          document.getElementById('crawl-step').textContent = `${p.step} ${p.done}/${p.total}`;
+        } catch (e) { /* try again */ }
+        setTimeout(poll, 3000);
+      };
+      setTimeout(poll, 3000);
+    }
+  })();
+</script>
+{% endblock %}

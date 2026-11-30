@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import empty %}
+{% from '_icons.html' import icon %}
+{% block title %}Degree{% endblock %}
+{% block heading %}Degree{% endblock %}
+{% block intro %}<p>Your credits and courses. Edit in place or import a transcript.</p>{% endblock %}
+{% block body %}
+<div class="grid g3" style="margin-bottom:16px">
+  <section class="card cat-learn">
+    <div class="stat"><span class="ic-box">{{ icon('degree') }}</span>
+      <span><span class="value">{{ d.passed | round(1) }} <small>/ {{ d.target | int }}</small></span><span class="label">credits passed</span></span></div>
+    <div class="progress-line" style="margin-top:12px"><span style="width:{{ [d.passed / d.target * 100 if d.target else 0, 100] | min }}%"></span></div>
+  </section>
+  <section class="card cat-due"><div class="stat"><span class="ic-box">{{ icon('clock') }}</span>
+    <span><span class="value">{{ d.running | round(1) }}</span><span class="label">credits running now</span></span></div></section>
+  <section class="card cat-plain"><div class="stat"><span class="ic-box">{{ icon('book') }}</span>
+    <span><span class="value">{{ d.count }}</span><span class="label">courses</span></span></div></section>
+</div>
+
+{# the degree programme: each group's required credits, and how far along it is #}
+<section class="card cat-learn" style="margin-bottom:16px">
+  <div class="card-head"><div class="title">{{ icon('degree') }}<div><span class="eyebrow">Programme</span>
+    <h2>{{ prog.title if prog else 'Your degree programme' }}</h2></div></div>
+    {% if prog %}<small>{{ prog.credits | int }} cr in {{ prog.groups | length }} groups</small>{% endif %}</div>
+  {% if prog %}
+    <div class="prog-groups">
+      {% for g in prog.groups %}
+        {% set need = g.credits or 1 %}
+        <div class="pg">
+          <span class="pg-name"><strong>{{ g.name }}</strong>
+            <small>{% if g.missing > 0 %}{{ g.missing | round(1) }} cr still missing{% else %}complete{% endif %}</small></span>
+          <span class="pg-bar" title="{{ g.passed | round(1) }} passed · {{ g.running | round(1) }} running · {{ g.planned | round(1) }} planned of {{ g.credits | round(1) }}">
+            <span class="p" style="width:{{ [g.passed / need * 100, 100] | min }}%"></span><span class="r" style="width:{{ [g.running / need * 100, 100 - [g.passed / need * 100, 100] | min] | min }}%"></span></span>
+          <span class="pg-num">{{ (g.passed + g.running) | round(1) }} / {{ g.credits | round(1) }}</span>
+        </div>
+      {% endfor %}
+    </div>
+    <p class="hint" style="margin-top:10px"><span class="lg-box p"></span> passed · <span class="lg-box r"></span> running · the rest is still to plan</p>
+  {% else %}
+    <p class="muted">Import your programme (a JSON file of its groups and courses) to see the credits still missing in each group.</p>
+  {% endif %}
+  <div class="row" style="margin-top:10px">
+    {% for name in prog_files %}
+      <form method="post" action="{{ url_for('main.degree_programme') }}"><input type="hidden" name="name" value="{{ name }}">
+        <button class="{{ 'primary' if not prog }}">{{ icon('upload', 'sm') }} Import {{ name.split('.')[0] }}</button></form>
+    {% endfor %}
+    <form method="post" action="{{ url_for('main.degree_programme') }}" enctype="multipart/form-data" class="row" style="flex:1">
+      <input type="file" name="file" accept=".json,application/json" required aria-label="Programme file"><button>Import a file</button></form>
+  </div>
+</section>
+
+<div class="stack">
+{% for group, rows in d.groups.items() %}
+<section class="card cat-learn">
+  <div class="card-head"><div class="title">{{ icon('degree') }}<h2>{{ group }} <small>{{ rows | map(attribute='credits') | select | sum }} cr</small></h2></div></div>
+  <table class="edit">
+    <tr><th>Course</th><th>Code</th><th>Group</th><th class="num">Credits</th><th>Status</th><th>Grade</th><th></th></tr>
+    {% for c in rows %}
+      {% set f = 'c' ~ c.id %}
+      <tr>
+        <td><input form="{{ f }}" name="name" value="{{ c.name }}" aria-label="Name"></td>
+        <td><a class="code" href="{{ url_for('main.course', code=c.code) }}">{{ c.code }}</a></td>
+        <td><input form="{{ f }}" name="grp" value="{{ c.grp }}" style="width:120px" aria-label="Group"></td>
+        <td class="num"><input form="{{ f }}" name="credits" value="{{ c.credits if c.credits is not none else '' }}" style="width:74px" aria-label="Credits"></td>
+        <td><select form="{{ f }}" name="status" aria-label="Status">{% for s in ['running', 'passed', 'planned'] %}<option {{ 'selected' if c.status == s }}>{{ s }}</option>{% endfor %}</select></td>
+        <td><input form="{{ f }}" name="grade" value="{{ c.grade }}" style="width:64px" aria-label="Grade"></td>
+        <td><form id="{{ f }}" method="post" action="{{ url_for('main.degree_course') }}"><input type="hidden" name="code" value="{{ c.code }}"><button class="small">Save</button></form></td>
+      </tr>
+    {% endfor %}
+  </table>
+</section>
+{% else %}
+<section class="card">{{ empty('No courses yet.', 'book') }}</section>
+{% endfor %}
+
+<div class="grid g2">
+  <section class="card cat-plain">
+    <div class="card-head"><div class="title">{{ icon('plus') }}<h2>Add a course</h2></div></div>
+    <form method="post" action="{{ url_for('main.degree_course') }}">
+      <div class="row"><div><label for="nc">Code</label><input id="nc" name="code" required placeholder="TX00EZ50"></div>
+        <div><label for="nn">Name</label><input id="nn" name="name" placeholder="Cloud Services"></div></div>
+      <div class="row"><div><label for="ncr">Credits</label><input id="ncr" name="credits" placeholder="5"></div>
+        <div><label for="ng">Group</label><input id="ng" name="grp" placeholder="Elective"></div>
+        <div><label for="ns">Status</label><select id="ns" name="status"><option>planned</option><option>running</option><option>passed</option></select></div></div>
+      <p style="margin-top:14px"><button class="primary">{{ icon('plus', 'sm') }} Add course</button></p>
+    </form>
+  </section>
+  <section class="card cat-plain">
+    <div class="card-head"><div class="title">{{ icon('upload') }}<h2>Import a transcript</h2></div></div>
+    <form method="post" action="{{ url_for('main.degree_transcript') }}">
+      <label for="tt">Paste your OMA transcript text</label>
+      <textarea id="tt" name="text" placeholder="Programming 1 5 cr 4 12.12.2025"></textarea>
+      <p class="hint">One course per line, e.g. "Databases 5 cr 4 27.10.2025".</p>
+      <p><button class="primary">Import</button></p>
+    </form>
+  </section>
+</div>
+</div>
+{% endblock %}
