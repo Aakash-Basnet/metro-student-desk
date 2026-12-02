@@ -4,8 +4,12 @@ Keyword (SQLite FTS5, BM25): exact words, course codes, room numbers, acronyms (
 Vector (embeddings, cosine): the meaning, when the words differ ("I can't concentrate" -> the study psychologist).
 RRF merges the two by rank, not by score: a BM25 score and a cosine similarity are not on the same scale.
 """
+import json
 import re
 import threading
+
+import faiss
+import numpy as np
 
 from ..db import query, setting
 from . import embeddings
@@ -46,61 +50,89 @@ def keyword(q, k=CANDIDATES, source=None):
     return [(r['id'], -r['score']) for r in query(sql, args)]   # bm25(): lower is better
 
 
-# ------------------------------------------------------------------ vectors: kept in memory, loaded again when the index changes
+# ------------------------------------------------------------------ vectors: a FAISS index, saved next to the database
+# The architecture guide's vector store: FAISS, built from the chunk embeddings, saved to a file and reloaded. The chunk ids are
+# the index's own ids (IndexIDMap2); the text and metadata stay in SQLite. The file is rebuilt when the chunks change
+# (kb_version) or the embedding model does, so the index and the embeddings always match.
 
-_cache = {'key': None, 'ids': [], 'vecs': [], 'sources': [], 'faiss': None}
+_cache = {'key': None, 'index': None, 'sources': {}}
 _lock = threading.Lock()
-
-try:  # optional: with faiss-cpu installed, the vectors go into a FAISS index; without it, an exact scan in Python
-    import faiss            # noqa: F401
-    import numpy as np
-    FAISS = True
-except ImportError:
-    FAISS = False
 
 
 def engine():
-    """What the vector search runs on, for the Helpdesk page (never claimed when it is not so)."""
-    return 'FAISS IndexFlatIP (exact inner product)' if FAISS else 'exact scan in Python (FAISS not installed)'
+    """What the vector search runs on, for the Helpdesk page."""
+    return 'FAISS IndexFlatIP (exact inner product, saved to disk)'
+
+
+def index_path():
+    from ..db import db_path
+    return db_path() + '.faiss'                 # the demo and the real data each keep their own
+
+
+def _key():
+    return {'kb_version': setting('kb_version', 0) or 0, 'model': embeddings.model()}
+
+
+def _rows():
+    return query('SELECT c.id, c.embedding, d.source FROM kb_chunks c JOIN kb_documents d ON d.id = c.document_id '
+                 'WHERE c.embedding IS NOT NULL AND c.embed_model = ? ORDER BY c.id', (embeddings.model(),))
+
+
+def build_index(rows):
+    """A FAISS index of normalised vectors (inner product = cosine), keyed by chunk id. None when there are no vectors."""
+    if not rows:
+        return None
+    mat = np.array([embeddings.unpack(r['embedding']) for r in rows], dtype='float32')
+    index = faiss.IndexIDMap2(faiss.IndexFlatIP(mat.shape[1]))
+    index.add_with_ids(mat, np.array([r['id'] for r in rows], dtype='int64'))
+    return index
+
+
+def _load_or_build(key):
+    """The saved index when it matches the chunks and the model; else built again from SQLite and saved."""
+    path = index_path()
+    try:
+        with open(path + '.json', encoding='utf-8') as f:
+            if json.load(f) == key:
+                return faiss.read_index(path), 'loaded'
+    except (OSError, ValueError, RuntimeError):
+        pass
+    index = build_index(_rows())
+    if index is not None:
+        try:
+            faiss.write_index(index, path)
+            with open(path + '.json', 'w', encoding='utf-8') as f:
+                json.dump(key, f)
+        except (OSError, RuntimeError):
+            pass                                # a read-only folder: the index still works from memory
+    return index, 'built'
 
 
 def _vectors():
     from ..db import db_path
-    key = (db_path(), setting('kb_version', 0), embeddings.model())   # the demo and the real data each keep their own
+    key = _key()
     with _lock:
-        if _cache['key'] != key:
-            rows = query('SELECT c.id, c.embedding, d.source FROM kb_chunks c JOIN kb_documents d ON d.id = c.document_id '
-                         'WHERE c.embedding IS NOT NULL AND c.embed_model = ?', (embeddings.model(),))
-            vecs = [embeddings.unpack(r['embedding']) for r in rows]
-            index = None
-            if FAISS and vecs:
-                mat = np.array(vecs, dtype='float32')
-                index = faiss.IndexFlatIP(mat.shape[1])   # normalised vectors: inner product = cosine
-                index.add(mat)
-            _cache.update(key=key, ids=[r['id'] for r in rows], vecs=vecs, sources=[r['source'] for r in rows], faiss=index)
-        return _cache['ids'], _cache['vecs'], _cache['sources'], _cache['faiss']
+        if _cache['key'] != (db_path(), key):
+            index, _ = _load_or_build(key)
+            sources = {r['id']: r['source'] for r in query(
+                'SELECT c.id, d.source FROM kb_chunks c JOIN kb_documents d ON d.id = c.document_id '
+                'WHERE c.embedding IS NOT NULL AND c.embed_model = ?', (embeddings.model(),))}
+            _cache.update(key=(db_path(), key), index=index, sources=sources)
+        return _cache['index'], _cache['sources']
 
 
 def vector(q, k=CANDIDATES, source=None, qvec=None):
-    """[(chunk id, cosine)]; empty when there is no embedding model or no vectors yet."""
-    ids, vecs, sources, index = _vectors()
-    if not ids:
+    """[(chunk id, cosine)] from the FAISS index; empty when there is no embedding model or no vectors yet."""
+    index, sources = _vectors()
+    if index is None or index.ntotal == 0:
         return []
     if qvec is None:
         if not embeddings.available():
             return []
         qvec = embeddings.embed([q])[0]
-    if index is not None:
-        found = k * 4 if source else k            # a source filter is applied after: ask for more
-        sims, rows = index.search(np.array([qvec], dtype='float32'), min(found, len(ids)))
-        scored = [(ids[r], float(sim)) for sim, r in zip(sims[0], rows[0]) if r >= 0 and (not source or sources[r] == source)]
-        return scored[:k]
-    scored = []
-    for cid, v, s in zip(ids, vecs, sources):
-        if source and s != source:
-            continue
-        scored.append((cid, sum(a * b for a, b in zip(qvec, v))))
-    scored.sort(key=lambda x: x[1], reverse=True)
+    found = k * 4 if source else k              # a source filter is applied after: ask for more
+    sims, ids = index.search(np.array([qvec], dtype='float32'), min(found, index.ntotal))
+    scored = [(int(i), float(sim)) for sim, i in zip(sims[0], ids[0]) if i >= 0 and (not source or sources.get(int(i)) == source)]
     return scored[:k]
 
 

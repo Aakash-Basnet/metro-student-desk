@@ -5,5 +5,5 @@ pypdf==7.2.0
 tzdata==2026.6
 pytest==9.2.0
 
-# optional: a FAISS index for the vector search (without it, an exact scan; same results at this size)
-# faiss-cpu
+faiss-cpu==1.16.0
+numpy==2.5.5

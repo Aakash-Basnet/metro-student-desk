@@ -188,7 +188,7 @@
               <span class="hybrid-label">The hybrid search</span>
               <div class="fstack">
                 <div class="fbox kw">Keyword search<small>FTS5 MATCH, ranked by BM25</small></div>
-                <div class="fbox vec">Semantic search<small>question → {{ embed_model }} → nearest vectors (cosine)</small></div>
+                <div class="fbox vec">Semantic search<small>question → {{ embed_model }} → nearest vectors in FAISS (cosine)</small></div>
                 <div class="fbox vec">HyDE<small>an imagined guide passage → nearest vectors (a third vote)</small></div>
               </div>
               <span class="farrow">→</span>

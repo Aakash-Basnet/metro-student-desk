@@ -41,11 +41,14 @@ From there a local model (Qwen 3 4B through [Ollama](https://ollama.com)) works 
 
 ```
 question ─┬─ keyword search (SQLite FTS5, BM25) ──┐
-          └─ vector search (bge-m3, cosine) ──────┴─ reciprocal rank fusion ─ top 5 passages ─ grounded answer ─ checked citations
+          └─ vector search (bge-m3, FAISS) ───────┴─ reciprocal rank fusion ─ top 5 passages ─ grounded answer ─ checked citations
 ```
 
 - **Sources:** 22 demo pages written for this app (`metro/rag/demo_pages.py`: a student guide, the library, IT services; their dates and numbers are made up, and every page says so) plus the student's own data. The crawler for Metropolia's public pages is in the code but **off until Metropolia allows it** (`METRO_REAL_SOURCES=1` turns it on). It reads slowly and politely: robots.txt and its Crawl-delay, 1.5 s between pages, the sitemap first, conditional requests with ETag / Last-Modified, a hash of the cleaned text so an unchanged page is not indexed again. The repository contains none of Metropolia's text.
 - **Cleaning and chunking:** menus, footers, cookie banners and author lists are dropped; headings, paragraphs, lists and tables are kept. Chunks of about 300 words follow the headings, with 50 words of overlap.
+- **The vector store: FAISS.** The bge-m3 vectors go into a FAISS index (`IndexFlatIP`: exact inner product, which is the cosine
+  for normalised vectors), keyed by chunk id. The index is saved to a file next to the database and reloaded; it is rebuilt
+  when the chunks or the embedding model change. The text and the metadata stay in SQLite.
 - **Why hybrid:** university questions mix exact terms ("MPA1010", "OMA", "MFA") with meaning ("I can't concentrate"). Keyword search finds the first, vector search the second. Reciprocal rank fusion merges the two lists by rank, because a BM25 score and a cosine similarity are not on the same scale.
 - **Grounded answers:** each passage gets an id (S1, S2, …). The model cites ids, never URLs; the code keeps only ids it really gave and makes the links from the stored metadata. Text inside a page is treated as data, not as instructions.
 - **Not found is an answer:** with no strong match (no good vector match and the keywords cover too little of the question) the answer says it could not verify it. These are signals, not calibrated probabilities.
@@ -54,7 +57,7 @@ question ─┬─ keyword search (SQLite FTS5, BM25) ──┐
   third vote in the fusion, only to search (never shown or cited). It bridges a student's words and the guide's. It was
   measured during development on about 260 real Metropolia pages (Recall@3 25 → 26 of 28, MRR 0.79 → 0.87). A reranker was
   measured too and left off (no clear gain with this model).
-- **Evaluation:** `metro/rag/eval_set.json` holds 28 labelled questions. `flask --app app kb eval` (or Run on the Metro Helpdesk page) reports Recall@3 and MRR for keyword-only, vector-only, hybrid, + rerank and + HyDE. On the 22 demo pages: keyword 27, semantic 28, hybrid 27, + HyDE 28 of 28 (MRR 0.96–1.0). A small, clean set is easy; the real pages were harder (hybrid 25 of 28).
+- **Evaluation:** `metro/rag/eval_set.json` holds 28 labelled questions. `flask --app app kb eval` (or Run on the Metro Helpdesk page) reports Recall@3 and MRR for keyword-only, vector-only, hybrid, + rerank and + HyDE. On the 22 demo pages: keyword 27, semantic 28, hybrid 28, + HyDE 28 of 28 (MRR 0.96–1.0). A small, clean set is easy; the real pages were harder (hybrid 25 of 28).
 
 ### The code checks what the model gives
 
@@ -80,7 +83,7 @@ facts (and cites a source, for school services). A question the sources do not c
 | Not in the sources | resits, parking, the rector, the wifi password | 4 / 4 | 3.4 s |
 | **All** | | **24 / 24** | **2.5 s** |
 
-qwen3:4b-instruct through Ollama on a normal PC. The same result in four runs in a row; a small model is not deterministic, so run it
+qwen3:4b-instruct through Ollama on a normal PC. The same result in every run since (seven in a row, the last three on FAISS); a small model is not deterministic, so run it
 yourself: `flask --app demo ai-eval` (it works on a copy of the demo, so the actions change nothing).
 
 **What the first runs found, and how it was fixed in code (not in the prompt):**
@@ -164,7 +167,6 @@ pip install -r requirements.txt
 ollama pull qwen3:4b-instruct
 
 ollama pull bge-m3              # the embedding model for Metro Helpdesk (optional: keyword-only without it)
-pip install faiss-cpu           # optional: a FAISS index for the vectors (without it, an exact scan)
 
 # YOUR app (your own data, instance/metro.db)
 flask --app app kb demo         # load the demo pages into Metro Helpdesk (or press "Load the demo pages" there)
