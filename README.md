@@ -249,3 +249,11 @@ tests/                 pytest: parsing, sync, planning checks, the roadmap assem
   a browser check.
 - **A Moodle token** (already in the code, switched off): it would add handed-in status, grades and every course's page, once
   Metropolia allows it. This setup uses the calendar export link, which every student can make.
+- **Lunch on campus:** Sodexo's open weekly menu feed for the Myllypuro and Myyrmäki restaurants (checked: it gives the week's
+  dishes in English, their diet codes and student prices). A "Lunch today" card for the campus of the next class, and the
+  assistant answering "anything vegan today?".
+- **Where is the next class:** a room code already says where it is: MPC5022 is Myllypuro, building C, floor 5, room 022
+  (the pattern checked against Metropolia's own room pages; K marks the basement level). A "Next class" card with the room
+  spelled out and the teacher.
+- **An indoor map:** Metropolia publishes no digital floor plans (they are on the signs on each campus), so a MazeMap-style
+  map would need Metropolia's own data.
