@@ -529,7 +529,7 @@ details.add-link[open] summary { margin-bottom: 8px; }
 .tree .edge.open { stroke: var(--c-class); }
 .tree .edge.locked { stroke-dasharray: 4 4; }
 .tree .edge.goal { stroke: var(--c-exam); stroke-dasharray: 2 4; opacity: .7; }
-.tree-col { position: absolute; top: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--c-study); white-space: nowrap; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+.tree-col { position: absolute; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--c-study); white-space: nowrap; max-width: calc(100% - 28px); overflow: hidden; text-overflow: ellipsis; padding-bottom: 4px; border-bottom: 1px solid var(--border); width: calc(100% - 28px); }
 .tnode { position: absolute; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--surface); border: 2px solid var(--c-class); color: var(--text); font-size: 12.5px; font-weight: 600; line-height: 1.25; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
 .tnode:hover { text-decoration: none; background: var(--surface-2); }
 .tnode span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

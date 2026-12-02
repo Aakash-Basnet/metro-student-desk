@@ -245,30 +245,34 @@ def unlocked(topic, done_positions):
 
 
 def tree(topics, goal):
-    """The layout of the tree: one column per stage, the topics in it, lines from each required topic, and the final goal
-    at the right, reached from the topics nothing else builds on. Coordinates in px, for an SVG behind HTML nodes."""
-    col_w, node_w, node_h, row_h, pad, max_rows = 250, 210, 58, 74, 14, 5
-    left = 40                                   # room for an arrow between two topics of the first stage
+    """The layout of the tree, top-down: one band per stage (its heading, then its topics side by side, wrapping into more
+    lines), lines running down from each required topic to the topics it unlocks through a wide gap between the stages, and
+    the final goal at the bottom, reached from the topics nothing else builds on. Coordinates in px, for an SVG behind HTML
+    nodes. Nothing is cut off at the side: a stage with many topics wraps."""
+    width, node_w, node_h, gap_x, line_gap, stage_gap, head_h, pad, per_line = 1060, 220, 58, 28, 46, 72, 28, 14, 4
     stages = sorted({t['wave'] for t in topics})
     done = {t['position'] for t in topics if t['done']}
-    # a stage with many topics wraps into several columns side by side (at most 5 topics high), under one heading
-    cols = []
+    nodes, at, columns = [], {}, []
+    y = pad
     for wave in stages:
         mine = [t for t in topics if t['wave'] == wave]
-        for k in range(0, len(mine), max_rows):
-            cols.append((wave, k == 0, mine[k:k + max_rows]))
-    nodes, at = [], {}
-    for c, (wave, _, chunk) in enumerate(cols):
-        for r, t in enumerate(chunk):
-            x, y = left + c * col_w, pad + 26 + r * row_h
-            state = 'done' if t['done'] else 'open' if unlocked(t, done) else 'locked'
-            needs = [p for p in json.loads(t['requires'] or '[]')]
-            nodes.append({'id': t['id'], 'pos': t['position'], 'title': t['title'], 'x': x, 'y': y, 'state': state,
-                          'needs': needs})
-            at[t['position']] = (x, y)
-    rows = max((len(chunk) for _, _, chunk in cols), default=1)
-    height = pad * 2 + 26 + rows * row_h
-    gx, gy = left + len(cols) * col_w, max(pad + 26, height / 2 - node_h / 2)
+        columns.append({'x': pad, 'y': y, 'label': f"Stage {wave} · {mine[0]['wave_title']}"})
+        y += head_h
+        for k in range(0, len(mine), per_line):
+            line = mine[k:k + per_line]
+            line_w = len(line) * node_w + (len(line) - 1) * gap_x
+            x0 = (width - line_w) / 2                         # each line centred: the tree reads from the middle
+            for i, t in enumerate(line):
+                x = x0 + i * (node_w + gap_x)
+                state = 'done' if t['done'] else 'open' if unlocked(t, done) else 'locked'
+                needs = [p for p in json.loads(t['requires'] or '[]')]
+                nodes.append({'id': t['id'], 'pos': t['position'], 'title': t['title'], 'x': x, 'y': y, 'state': state,
+                              'needs': needs})
+                at[t['position']] = (x, y)
+            y += node_h + line_gap
+        y += stage_gap - line_gap
+    gx, gy = (width - node_w) / 2, y
+    height = gy + node_h + pad
     needed = {p for n in nodes for p in n['needs']}
     last_stage = stages[-1] if stages else None
     wave_of = {t['position']: t['wave'] for t in topics}
@@ -277,22 +281,23 @@ def tree(topics, goal):
         for p in n['needs']:
             if p in at:
                 (x1, y1), (x2, y2) = at[p], (n['x'], n['y'])
-                edges.append({'d': _curve(x1 + node_w, y1 + node_h / 2, x2, y2 + node_h / 2), 'state': n['state'],
-                              'from': p, 'to': n['pos']})
+                edges.append({'d': _curve(x1, y1, x2, y2, node_w, node_h), 'state': n['state'], 'from': p, 'to': n['pos']})
     for n in nodes:
         # the ends of the last stage lead to the goal (an earlier dead end would draw a line across the whole map)
         if n['pos'] not in needed and wave_of[n['pos']] == last_stage:
-            edges.append({'d': _curve(n['x'] + node_w, n['y'] + node_h / 2, gx, gy + node_h / 2), 'state': 'goal',
-                          'from': n['pos'], 'to': 'goal'})
-    columns = [{'x': left + c * col_w, 'label': f"Stage {w} · {chunk[0]['wave_title']}"}
-               for c, (w, first, chunk) in enumerate(cols) if first]
-    return {'nodes': nodes, 'edges': edges, 'columns': columns, 'width': gx + node_w + pad, 'height': height,
+            edges.append({'d': _curve(n['x'], n['y'], gx, gy, node_w, node_h), 'state': 'goal', 'from': n['pos'], 'to': 'goal'})
+    return {'nodes': nodes, 'edges': edges, 'columns': columns, 'width': width, 'height': height,
             'goal': {'x': gx, 'y': gy, 'text': goal, 'reached': bool(topics) and len(done) == len(topics)},
             'node_w': node_w, 'node_h': node_h}
 
 
-def _curve(x1, y1, x2, y2):
-    if abs(x1 - x2 - 210) < 1 or x2 < x1:   # same column: a short bend on the left side
-        return f'M {x1 - 210} {y1} C {x1 - 236} {y1}, {x2 - 26} {y2}, {x2} {y2}'
-    mid = (x1 + x2) / 2
-    return f'M {x1} {y1} C {mid} {y1}, {mid} {y2}, {x2} {y2}'
+def _curve(x1, y1, x2, y2, w, h):
+    """A line from one topic (top-left x1, y1) to another (x2, y2): down from the bottom middle to the top middle; two topics
+    on the same line join side to side."""
+    if abs(y1 - y2) < 1:
+        a, b = (x1 + w, x2) if x2 > x1 else (x1, x2 + w)
+        ym, lift = y1 + h / 2, 18
+        return f'M {a} {ym} C {a} {ym - lift}, {b} {ym - lift}, {b} {ym}'
+    sx, sy, ex, ey = x1 + w / 2, y1 + h, x2 + w / 2, y2
+    mid = (sy + ey) / 2
+    return f'M {sx} {sy} C {sx} {mid}, {ex} {mid}, {ex} {ey}'

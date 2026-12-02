@@ -40,7 +40,7 @@
   </div>
 
   {% if graph %}
-  {# the tree: stages left to right, an arrow from each topic to the topics it unlocks, the final goal at the end #}
+  {# the tree: stages top to bottom, a line down from each topic to the topics it unlocks, the final goal at the bottom #}
   <section class="card cat-study view" data-view="tree" style="margin-bottom:20px">
     <div class="card-head"><div class="title">{{ icon('roadmap') }}<div><span class="eyebrow">The path</span><h2>How the topics build on each other</h2></div></div>
       <div class="legend"><span class="lg done">Done</span><span class="lg open">Ready to start</span><span class="lg locked">{{ icon('lock', 'sm') }} Locked</span></div></div>
@@ -53,7 +53,7 @@
               <path d="M 0 0 L 10 5 L 0 10 z" class="arrow {{ st }}"/></marker>{% endfor %}</defs>
           {% for e in graph.edges %}<path d="{{ e.d }}" class="edge {{ e.state }}" data-from="{{ e['from'] }}" data-to="{{ e.to }}" marker-end="url(#arrow-{{ e.state }})"/>{% endfor %}
         </svg>
-        {% for c in graph.columns %}<div class="tree-col" style="left:{{ c.x }}px">{{ c.label }}</div>{% endfor %}
+        {% for c in graph.columns %}<div class="tree-col" style="left:{{ c.x }}px;top:{{ c.y }}px">{{ c.label }}</div>{% endfor %}
         {% for n in graph.nodes %}
           <a class="tnode {{ n.state }}" href="#t{{ n.id }}" data-pos="{{ n.pos }}" style="left:{{ n.x }}px;top:{{ n.y }}px;width:{{ graph.node_w }}px;height:{{ graph.node_h }}px"
              title="{{ n.title }}">

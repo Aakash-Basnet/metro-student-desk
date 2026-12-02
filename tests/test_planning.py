@@ -139,7 +139,8 @@ def test_the_tree_layout(app):
     g = roadmap.tree(query('SELECT * FROM topics WHERE roadmap_id = ? ORDER BY position', (rid,)), 'Publish a weather app')
     states = {n['title']: n['state'] for n in g['nodes']}
     assert states == {'Kotlin basics': 'open', 'Classes': 'locked', 'Layouts': 'locked', 'State': 'locked'}
-    assert len(g['columns']) == 2 and g['goal']['x'] > max(n['x'] for n in g['nodes'])
+    assert len(g['columns']) == 2 and g['goal']['y'] > max(n['y'] for n in g['nodes'])      # top-down: the goal at the bottom
+    assert all(0 <= n['x'] and n['x'] + g['node_w'] <= g['width'] for n in g['nodes'])        # nothing cut off at the side
     # 4 lines between topics (Classes<-Kotlin, Layouts<-Kotlin, State<-Classes, State<-Layouts) and 1 to the goal (State)
     assert len([e for e in g['edges'] if e['state'] != 'goal']) == 4 and len([e for e in g['edges'] if e['state'] == 'goal']) == 1
 

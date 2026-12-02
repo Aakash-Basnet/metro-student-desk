@@ -10,8 +10,8 @@ A small Flask app that puts a Metropolia student's timetable, Moodle assignments
 
 | | |
 | --- | --- |
-| **Problem** | A Metropolia student's week is scattered: the timetable in Lukkarikone, deadlines on a separate Moodle page per course, rules and services across the Student's Guide, the library and IT pages, the study record in OMA. |
-| **Solution** | One local app that brings it together and acts on it: a plan for every deadline, what to study today, study roadmaps, a helpdesk that answers with its sources, and an assistant that answers and acts. |
+| **Metropolia's problem** | Students who fall behind graduate late, and Metropolia's funding depends partly on completed degrees and graduation times. Guidance staff answer the same student-service questions again and again. And what a student needs is scattered over Lukkarikone, a Moodle page per course, the Student's Guide, the library and IT pages, and OMA. |
+| **The AI solution** | One local app that brings it together and acts on it: a plan for every deadline and a warning before a heavy week, what to study today, study roadmaps, a helpdesk that answers from the school's pages with its sources, and an assistant that answers and acts. |
 | **AI** | A local model (Qwen 3 4B through Ollama) with tool calling; hybrid RAG (SQLite FTS5 + bge-m3 vectors in FAISS, reciprocal rank fusion, HyDE). The code checks everything the model returns. Nothing leaves the computer. |
 | **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 24 of 24 test questions, median 2.5 s. 89 automated tests. |
 | **Permissions** | Reading Metropolia's own pages, OMA and the Moodle token waits for Metropolia's answer, so those parts are switched off and a demo stands in. |
@@ -24,7 +24,15 @@ problems solved are in [DEVELOPMENT.md](DEVELOPMENT.md); the full documentation 
 
 ## The problem
 
-From a student's side, Metropolia has almost everything a student needs; the problem is that it is scattered:
+**Metropolia's side.** Three problems the school has, which this app works on:
+
+| Metropolia's problem | What Metro does about it | Where the AI is |
+| --- | --- | --- |
+| **Students fall behind and graduate late.** It costs the students time, and it costs Metropolia: a university of applied sciences is funded partly by completed degrees and graduation times. | Sees the whole workload early, plans every deadline into steps on free days, warns about heavy weeks, says what to do today. | The local model turns raw deadlines into a doable plan, words the reminders and builds study roadmaps; the code checks every date. |
+| **Guidance staff answer the same questions again and again** (enrolment, extensions, exams, the thesis, IT). | Metro Helpdesk answers from the school's own pages, with the source, and says "I could not find it" instead of guessing. | Hybrid RAG with checked citations: the right page in the top 3 for 28 of 28 test questions. |
+| **The information is spread over many systems.** | One place for the timetable, the deadlines, the courses, the services and the study record, and an assistant that answers across all of it and acts. | Tool calling over the student's own data: 24 of 24 test questions answered right. |
+
+**The student's side.** Metropolia has almost everything a student needs; the problem is that it is scattered:
 - The timetable is in Lukkarikone.
 - The assignments sit on a separate Moodle page for every course, each with its own deadline.
 - The rules and services (enrolment, extensions, wellbeing, the library, IT) are spread over the Student's Guide, the
