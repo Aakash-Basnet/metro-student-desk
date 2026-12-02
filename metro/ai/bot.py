@@ -28,7 +28,7 @@ TOOLS = [
                        'required': ['title']}}},
     {'type': 'function', 'function': {
         'name': 'exams', 'description': 'The coming exams: from the timetable and the assignments called an exam, with the days left.',
-        'parameters': {'type': 'object', 'properties': {}}}},
+        'parameters': {'type': 'object', 'properties': {'course': {'type': 'string', 'description': 'one course, optional'}}}}},
     {'type': 'function', 'function': {
         'name': 'credits', 'description': 'The degree in numbers: credits passed, running now, the target, and how many are still needed.',
         'parameters': {'type': 'object', 'properties': {}}}},
@@ -37,6 +37,30 @@ TOOLS = [
         'parameters': {'type': 'object', 'properties': {'course': {'type': 'string', 'description': 'course name or code'},
                                                         'week': {'type': 'integer', 'description': 'a week number, if asked'}},
                        'required': ['course']}}},
+    {'type': 'function', 'function': {
+        'name': 'week_classes', 'description': 'The lessons of several days in a row (a week): by day, with times and rooms.',
+        'parameters': {'type': 'object', 'properties': {'start': {'type': 'string', 'description': 'YYYY-MM-DD, default today'},
+                                                        'days': {'type': 'integer', 'description': 'how many days, default 7'}}}}},
+    {'type': 'function', 'function': {
+        'name': 'look_ahead', 'description': 'The next four weeks: lesson hours, work due and how full each week is.',
+        'parameters': {'type': 'object', 'properties': {}}}},
+    {'type': 'function', 'function': {
+        'name': 'degree_groups', 'description': "The degree programme's groups (core, project, languages...): credits needed, passed, "
+                                                'running and still missing in each.',
+        'parameters': {'type': 'object', 'properties': {'group': {'type': 'string', 'description': 'one group, optional'}}}}},
+    {'type': 'function', 'function': {
+        'name': 'notes_list', 'description': "The student's quick notes, newest first; of one course if given.",
+        'parameters': {'type': 'object', 'properties': {'course': {'type': 'string', 'description': 'course name or code, optional'}}}}},
+    {'type': 'function', 'function': {
+        'name': 'roadmaps_list', 'description': "The student's study roadmaps, how far each one is and the next open topic.",
+        'parameters': {'type': 'object', 'properties': {}}}},
+    {'type': 'function', 'function': {
+        'name': 'sync_status', 'description': 'What is connected (timetable, Moodle) and when each source last synced; the local AI.',
+        'parameters': {'type': 'object', 'properties': {}}}},
+    {'type': 'function', 'function': {
+        'name': 'oma_record', 'description': 'The OMA study record page: a MOCK with a made-up student until Metropolia allows '
+                                             'reading OMA (passed courses and grades, running, signups, what is left).',
+        'parameters': {'type': 'object', 'properties': {'focus': {'type': 'string', 'description': '"signups", "now" or "grades", optional'}}}}},
     {'type': 'function', 'function': {
         'name': 'mark_assignment_done', 'description': 'Mark an open assignment as handed in.',
         'parameters': {'type': 'object', 'properties': {'assignment': {'type': 'string', 'description': 'its id or words of its title'}},
@@ -239,14 +263,84 @@ def run_tool(name, args, sources=None):
                 'asks': (a['description'] or '').strip()[:1500] or 'No description was given on Moodle.'}
     if name == 'exams':
         from .. import planner
-        return [{'title': e['title'], 'course': (e['code'] or '').split('-')[0], 'when': _when(e['at']), 'place': e['place'],
+        rows = [{'title': e['title'], 'course': (e['code'] or '').split('-')[0], 'when': _when(e['at']), 'place': e['place'],
                  'days_left': e['days_left']} for e in planner.exams()]
+        c = _course(args.get('course')) if args.get('course') else None
+        mine = [e for e in rows if c and e['course'] == c['code']]
+        return mine or rows
     if name == 'credits':
         from .. import planner
         d = planner.degree()
         return {'passed': d['passed'], 'running': d['running'], 'target': d['target'],
                 'still_needed': max(0.0, d['target'] - d['passed']),
                 'still_needed_after_running': max(0.0, d['target'] - d['passed'] - d['running'])}
+    if name == 'week_classes':
+        start = _day(args.get('start')) if args.get('start') else clock.today()
+        days = max(1, min(14, int(args.get('days') or 7)))
+        out = []
+        for i in range(days):
+            d = start + timedelta(days=i)
+            lessons = timetable.on_day(d)
+            if lessons:
+                out.append({'date': d.isoformat(), 'lessons': [
+                    {'title': l['title'], 'code': l['code'], 'start': clock.local(l['start']).strftime('%H:%M'),
+                     'end': clock.local(l['end']).strftime('%H:%M'), 'room': l['location'], 'note': l['note']} for l in lessons]})
+        return {'start': start.isoformat(), 'days': days, 'by_day': out}
+    if name == 'look_ahead':
+        from .. import planner
+        return [{'week': w['label'], 'from': w['start'].isoformat(), 'to': w['end'].isoformat(), 'lesson_hours': w['lesson_hours'],
+                 'work_hours': w['work_hours'], 'full_percent': round(w['fill'] * 100),
+                 'due': [{'title': a['title'], 'due': _when(a['due'])} for a in w['due']]} for w in planner.ahead()]
+    if name == 'degree_groups':
+        from .. import programme
+        p = programme.progress()
+        if not p:
+            return {'found': False, 'say': 'No degree programme is imported yet (Degree page: import one).'}
+        return {'found': True, 'programme': p['title'], 'credits': p['credits'], 'asked': str(args.get('group') or '').lower(),
+                'groups': [{'group': g['name'], 'needs': g['credits'], 'passed': g['passed'], 'running': g['running'],
+                            'missing': g['missing']} for g in p['groups']]}
+    if name == 'notes_list':
+        c = _course(args.get('course')) if args.get('course') else None
+        rows = (query('SELECT n.*, c.name AS course_name FROM notes n LEFT JOIN courses c ON c.code = n.course_code '
+                      'WHERE n.course_code = ? ORDER BY n.on_date DESC, n.id DESC LIMIT 20', (c['code'],)) if c else
+                query('SELECT n.*, c.name AS course_name FROM notes n LEFT JOIN courses c ON c.code = n.course_code '
+                      'ORDER BY n.on_date DESC, n.id DESC LIMIT 20'))
+        return {'course': (c['name'] or c['code']) if c else '', 'notes': [
+            {'course': r['course_name'] or r['course_code'], 'code': r['course_code'], 'chapter': r['chapter'], 'text': r['text'],
+             'date': clock.as_date(r['on_date']).strftime('%d %b %Y'), 'id': r['id']} for r in rows]}
+    if name == 'roadmaps_list':
+        rows = query('SELECT r.*, (SELECT COUNT(*) FROM topics t WHERE t.roadmap_id = r.id) AS n, '
+                     '(SELECT COUNT(*) FROM topics t WHERE t.roadmap_id = r.id AND t.done = 1) AS d FROM roadmaps r ORDER BY r.id DESC')
+        from . import roadmap as rm
+        out = []
+        for r in rows:
+            topics = query('SELECT * FROM topics WHERE roadmap_id = ? ORDER BY position', (r['id'],))
+            done = {t['position'] for t in topics if t['done']}
+            nxt = next((t['title'] for t in topics if not t['done'] and rm.unlocked(t, done)), '')
+            out.append({'id': r['id'], 'title': r['title'], 'course': r['course_code'], 'status': r['status'], 'topics': r['n'],
+                        'done': r['d'], 'next_topic': nxt})
+        return out
+    if name == 'sync_status':
+        from .. import moodle
+        from ..db import last_sync
+
+        def last(src):
+            row = last_sync(src)
+            return {'at': _when(row['at']), 'ok': bool(row['ok'])} if row else None
+        s_ = llm.status()
+        return {'timetable_links': len(timetable.saved()), 'moodle_calendar_links': len(moodle.calendar_links()),
+                'moodle_token': 'off until Metropolia allows it' if not moodle.token_allowed() else bool(moodle.token()),
+                'last_sync': {'timetable': last('timetable'), 'moodle calendar': last('moodle-calendar'), 'AI tasks': last('ai-tasks')},
+                'local_ai': 'ready' if s_['on'] and s_['running'] and s_['has_model'] else 'not running'}
+    if name == 'oma_record':
+        from .. import oma_demo
+        r = oma_demo.view()
+        return {'mock': True, 'note': 'A mock with a made-up student: the real OMA record is not read until Metropolia allows it.',
+                'student': r['student'], 'grade': r['grade'], 'credits_passed': r['credits'], 'target': r['target'],
+                'running_now': [c['name'] for c in r['now']['courses']],
+                'signups': [{'course': c['name'], 'status': c['label'], 'signup_until': c['offer']['signup_to']}
+                            for c in r['next']['waiting']],
+                'passed_by_semester': [{'semester': t['label'], 'credits': t['credits'], 'grade': t['grade']} for t in r['terms']]}
     if name == 'course_content':
         c = _course(args.get('course'))
         if not c:
@@ -256,6 +350,10 @@ def run_tool(name, args, sources=None):
         for r in rows:
             sections.setdefault(r['section'] or 'General', []).append(r['name'])
         week = args.get('week')
+        if week == -1 or str(week) == 'last':               # "the last week of the course"
+            weeks = [k for k in sections if re.match(r'\s*week\s*\d+', k, re.I)]
+            sections = {weeks[-1]: sections[weeks[-1]]} if weeks else sections
+            week = None
         if week:
             sections = {k: v for k, v in sections.items() if re.match(rf'\s*week\s*{int(week)}\b', k, re.I)}
         return {'found': bool(sections), 'course': c['name'] or c['code'], 'code': c['code'],
@@ -270,7 +368,9 @@ def run_tool(name, args, sources=None):
         mark_done(rows[0]['id'])
         return {'ok': True, 'marked': rows[0]['title']}
     if name == 'classes':
-        day = _day(args.get('date'))
+        from flask import g as _g
+        said = re.search(r'\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b', str(_g.get('user_text') or ''), re.I)
+        day = _day(said.group(1) if said else args.get('date'))
         return {'date': day.isoformat(), 'lessons': [
             {'title': l['title'], 'code': l['code'], 'start': clock.local(l['start']).strftime('%H:%M'),
              'end': clock.local(l['end']).strftime('%H:%M'), 'room': l['location'], 'note': l['note']} for l in timetable.on_day(day)]}
@@ -455,9 +555,72 @@ NOT_VERIFIED = re.compile(r"\b(could not|couldn't|cannot|can't|unable to|am not 
                           r"(available |provided |indexed )?(information|sources|passages)", re.I)
 
 
+def _action_asked(name, text):
+    """Did the student ask for exactly this change? (A question never builds, ticks, moves or deletes anything.)"""
+    if name == 'build_roadmap':
+        return bool(re.search(r'\b(make|build|create|generate|plan)\b.*\broad ?map|\broad ?map\b.*\b(for|of)\b.*\b(make|build)', text, re.I))
+    first = _data_first(text)
+    return action_wanted(text) == name or (isinstance(first, tuple) and first[0] == name)
+
+
+def _week_start(text):
+    today = clock.today()
+    if re.search(r'\bnext week\b', text, re.I):
+        return clock.monday_of(today) + timedelta(days=7), 7
+    return today, 7 - today.weekday()        # the rest of this week
+
+
 def _data_first(text):
     """A question that clearly asks for the student's own data: the code runs that tool first, so the model cannot answer it
     from the guide pages instead (measured: "When is my next exam?" went to the knowledge search)."""
+    low = text.lower()
+    day = re.search(r'\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b', low)
+    if re.search(r'\b(summar\w*|overview)\b.*\bweek\b|\bweek\b.*\b(summar\w*|overview)\b|\b(what does|how does) my week look\b', low):
+        start, days = _week_start(text)
+        return [('week_classes', {'start': start.isoformat(), 'days': days}), ('deadlines', {'days': 7})]
+    if re.search(r'\b(ai|model|ollama|assistant)\b.*\b(working|running|on|available|up|online|ready)\b', low):
+        return 'sync_status', {}
+    if re.search(r'\bwhat (should|can|do) i (do|work on)\b.*\b(today|tonight|now|this evening)\b', low):
+        return 'study_today', {}
+    if day and re.search(r'\b(class|classes|lessons?|lectures?|room|free|teaching|timetable|schedule)\b', low):
+        return 'classes', {'date': day.group(1)}
+    if re.search(r'\broad ?maps?\b', low) and re.search(r'\b(next|learn next|study next|going|how far|progress)\b', low) \
+            and not re.search(r'\b(make|build|create|generate)\b', low):
+        return 'roadmaps_list', {}
+    g = re.search(r'\b(core|elective|languages?|project|placement|thesis)\b', low)
+    if g and re.search(r'\b(group|module|still need|missing|left|credits?)\b', low):
+        return 'degree_groups', {'group': g.group(1)}
+    if re.search(r'\bsign ?ups?\b', low) and re.search(r'\b(course|courses|open|close|closes|closing|deadline|oma)\b', low) \
+            and not re.search(r'\b(exchange|erasmus|union|event)\b', low):
+        return 'oma_record', {'focus': 'signups'}
+    if re.search(r'\boma\b', low) and re.search(r'\b(now|taking|running|current)\b', low):
+        return 'oma_record', {'focus': 'now'}
+    if re.search(r'\blast week of\b', low) and _course_in(text):
+        return 'course_content', {'course': _course_in(text), 'week': -1}
+    if re.search(r'\bexams?\b', low) and _course_in(text) and not re.search(r'\b(stress|anxious|worried|talk to|who can)\b', low):
+        return 'exams', {'course': _course_in(text)}
+    if re.search(r'\bnext week\b', low) and re.search(r'\b(busy|full|heavy|stressful|workload)\b', low):
+        return 'look_ahead', {'which': 'next'}
+    if re.search(r'\b(heaviest|busiest|fullest|hardest)\b', low) and re.search(r'\bweeks?\b', low):
+        return 'look_ahead', {}
+    if re.search(r'\boma\b|study record|my grades?|grade average|average grade|which courses did i pass|what have i passed|signups?\b', low):
+        return 'oma_record', {}
+    if re.search(r'\b(sync|synced|syncing|connected|last update[d]?|is the (ai|model) (running|on))\b', low):
+        return 'sync_status', {}
+    if re.search(r'\b(how (busy|full|heavy)|workload|look ahead|next (few|four|4) weeks|coming weeks|heavy weeks?)\b', low):
+        return 'look_ahead', {}
+    if re.search(r'\b(class|classes|lessons?|lectures?|timetable|schedule)\b', low) and re.search(r'\b(this|next) week\b', low):
+        start, days = _week_start(text)
+        return 'week_classes', {'start': start.isoformat(), 'days': days}
+    if re.search(r'\bcredits?\b', low) and re.search(r'\b(core|elective|languages?|project|placement|thesis|groups?|per group|each group|module)\b', low):
+        m = re.search(r'\b(core|elective|languages?|project|placement|thesis)\b', low)
+        return 'degree_groups', {'group': m.group(1)} if m else {}
+    if re.search(r'\broad ?maps?\b', low) and re.search(r'\b(my|all|list|which|how far|progress|show)\b', low) \
+            and not re.search(r'\b(make|build|create|new)\b', low):
+        return 'roadmaps_list', {}
+    if re.search(r'\bnotes\b', low) and re.search(r'\b(all|list|show|my|what)\b', low) and not LATEST_NOTE.search(text):
+        c = _course_in(text)
+        return 'notes_list', {'course': c} if c else {}
     if re.search(r'\b(next|upcoming|coming|when is|when\'s|when are|my)\b.*\b(exams?|midterms?|tentti)\b|\bexams?\b.*\b(when|coming|left)\b',
                  text, re.I) and not re.search(r'\b(stress|anxious|worried|talk to|who can)\b', text, re.I):
         return 'exams', {}
@@ -521,7 +684,8 @@ def reply(user_text):
     first = _data_first(user_text)
     for _ in range(5):
         if first:
-            msg, calls = {'content': ''}, [{'function': {'name': first[0], 'arguments': first[1]}}]
+            pairs = first if isinstance(first, list) else [first]
+            msg, calls = {'content': ''}, [{'function': {'name': n, 'arguments': a}} for n, a in pairs]
             first = None
         else:
             msg = llm.chat(messages, TOOLS)
@@ -548,7 +712,11 @@ def reply(user_text):
                     args = json.loads(args)
                 except ValueError:
                     args = {}
-            result = run_tool(fn.get('name'), args, sources)
+            if fn.get('name') in ACTIONS and not _action_asked(fn.get('name'), user_text):
+                # measured: "what should I learn next in my roadmap?" made the model start building a new roadmap
+                result = {'ok': False, 'say': 'The student did not ask to change anything. Do not do it; answer the question.'}
+            else:
+                result = run_tool(fn.get('name'), args, sources)
             used.append(fn.get('name'))
             if fn.get('name') in ACTIONS and isinstance(result, dict) and result.get('ok'):
                 done_ok.append(fn.get('name'))
@@ -570,7 +738,9 @@ def reply(user_text):
         answer = 'More than one matches. Which one do you mean?'          # never the tool's own instruction text
     elif cards:
         # a data card's first line is written by the code (exact counts); an action keeps the model's line
-        answer = blocks.code_lead(cards) or blocks.lead(answer, True) or 'Here is what I found.'
+        leads = [blocks.code_lead([c]) for c in cards]
+        leads = [x for x in leads if x]
+        answer = (' '.join(leads) if len(cards) > 1 and leads else blocks.code_lead(cards)) or blocks.lead(answer, True) or 'Here is what I found.'
     else:
         from ..rag.answer import organise
         answer = organise(answer or 'I could not finish that. Try asking in other words.')  # a first sentence, then points

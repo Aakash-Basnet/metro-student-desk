@@ -41,3 +41,37 @@ def test_the_ways_the_model_says_it_does_not_know():
                  'Parking details are not mentioned in any of the passages.']:
         assert bot.NOT_VERIFIED.search(said), said
     assert not bot.NOT_VERIFIED.search('You enrol in the student information system [S1].')
+
+
+def test_every_page_has_a_tool(app):
+    """Week classes, look ahead, degree groups, notes, roadmaps, connections and the OMA mock: routed and answered by code."""
+    seed_demo()
+    from metro.ai import blocks
+    cases = {'What classes do I have this week?': 'week_classes', 'How busy are the next four weeks?': 'look_ahead',
+             'How many core credits am I missing?': 'degree_groups', 'Show my notes': 'notes_list',
+             'Which roadmaps do I have?': 'roadmaps_list', 'When did the timetable last sync?': 'sync_status',
+             'What are my grades in OMA?': 'oma_record'}
+    for q, tool in cases.items():
+        name, args = bot._data_first(q)
+        assert name == tool, q
+        lead = blocks.code_lead([blocks.build(name, args, bot.run_tool(name, args))])
+        assert lead, q
+    assert 'Core: ' in blocks.code_lead([blocks.build('degree_groups', {'group': 'core'}, bot.run_tool('degree_groups', {'group': 'core'}))])
+    assert 'mock' in blocks.code_lead([blocks.build('oma_record', {}, bot.run_tool('oma_record', {}))])
+    status = bot.run_tool('sync_status', {})
+    assert 'http' not in str(status)                                    # counts and times only, never a link
+    # the routes do not steal other questions
+    assert bot._data_first('How many credits do I still need?')[0] == 'credits'
+    assert bot._data_first('How do I enrol for the academic year?') is None
+    assert bot._data_first('Make me a roadmap for Databases') is None
+
+
+def test_questions_never_change_anything_and_routes_stay_narrow(app):
+    seed_demo()
+    assert not bot._action_asked('build_roadmap', 'What should I learn next in my roadmap?')
+    assert bot._action_asked('build_roadmap', 'Make me a roadmap for Databases')
+    assert bot._action_asked('add_reminder', 'Remind me on Friday at 3pm to book a study room')
+    assert bot._data_first('Can I sign up for an exchange?') is None or bot._data_first('Can I sign up for an exchange?')[0] != 'oma_record'
+    assert bot._data_first('summarise my week')[0][0] == 'week_classes'          # several tools for one question
+    assert bot._data_first('is the AI working right now?')[0] == 'sync_status'
+    assert bot._data_first('what room is my databases class in on Monday?') == ('classes', {'date': 'monday'})

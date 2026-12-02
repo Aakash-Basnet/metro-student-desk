@@ -13,7 +13,7 @@ A small Flask app that puts a Metropolia student's timetable, Moodle assignments
 | **Metropolia's problem** | Students who fall behind graduate late, and Metropolia's funding depends partly on completed degrees and graduation times. Guidance staff answer the same student-service questions again and again. And what a student needs is scattered over Lukkarikone, a Moodle page per course, the Student's Guide, the library and IT pages, and OMA. |
 | **The AI solution** | One local app that brings it together and acts on it: a plan for every deadline and a warning before a heavy week, what to study today, study roadmaps, a helpdesk that answers from the school's pages with its sources, and an assistant that answers and acts. |
 | **AI** | A local model (Qwen 3 4B through Ollama) with tool calling; hybrid RAG (SQLite FTS5 + bge-m3 vectors in FAISS, reciprocal rank fusion, HyDE). The code checks everything the model returns. Nothing leaves the computer. |
-| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 24 of 24 test questions, median 2.5 s. 89 automated tests. |
+| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 32 of 32 test questions about every page, median 2.5 s. 91 automated tests. |
 | **Permissions** | Reading Metropolia's own pages, OMA and the Moodle token waits for Metropolia's answer, so those parts are switched off and a demo stands in. |
 | **Built with** | Python, Flask, Jinja, SQLite, FAISS, plain JavaScript; Ollama (qwen3:4b-instruct, bge-m3). |
 | **Try it** | [Quick start](#quick-start-the-demo): about five minutes, then the local AI plans the demo semester. |
@@ -30,7 +30,7 @@ problems solved are in [DEVELOPMENT.md](DEVELOPMENT.md); the full documentation 
 | --- | --- | --- |
 | **Students fall behind and graduate late.** It costs the students time, and it costs Metropolia: a university of applied sciences is funded partly by completed degrees and graduation times. | Sees the whole workload early, plans every deadline into steps on free days, warns about heavy weeks, says what to do today. | The local model turns raw deadlines into a doable plan, words the reminders and builds study roadmaps; the code checks every date. |
 | **Guidance staff answer the same questions again and again** (enrolment, extensions, exams, the thesis, IT). | Metro Helpdesk answers from the school's own pages, with the source, and says "I could not find it" instead of guessing. | Hybrid RAG with checked citations: the right page in the top 3 for 28 of 28 test questions. |
-| **The information is spread over many systems.** | One place for the timetable, the deadlines, the courses, the services and the study record, and an assistant that answers across all of it and acts. | Tool calling over the student's own data: 24 of 24 test questions answered right. |
+| **The information is spread over many systems.** | One place for the timetable, the deadlines, the courses, the services and the study record, and an assistant that answers across all of it and acts. | Tool calling over the student's own data, every page of the app: 32 of 32 test questions answered right. |
 
 **The student's side.** Metropolia has almost everything a student needs; the problem is that it is scattered:
 - The timetable is in Lukkarikone.
@@ -96,19 +96,20 @@ When Ollama is not running, the same features run on plain rules, and the page s
 
 ### Measured: the assistant's test set
 
-24 fixed questions (`metro/ai/eval_assistant.json`) go through the whole assistant on the demo data: the local model, the
+32 fixed questions (`metro/ai/eval_assistant.json`) go through the whole assistant on the demo data: the local model, the
 tools and the code's checks. A question passes only if the assistant used the right tool **and** its answer has the right
 facts (and cites a source, for school services). A question the sources do not cover passes only if it says so plainly.
 
 | Kind of question | Examples | Passed | Median time |
 | --- | --- | --- | --- |
 | Your data | next exam, credits still needed, week 3 of a course, what an assignment asks | 9 / 9 | 1.6 s |
-| Actions | a reminder at a time, a note, an assignment handed in | 3 / 3 | 1.0 s |
+| Actions | a reminder at a time, a note, an assignment handed in | 3 / 3 | 1.6 s |
+| Every page | this week's classes, how busy the weeks are, credits per group, notes, roadmaps, connections, the OMA mock | 8 / 8 | 1.5 s |
 | School services | enrolment, an extension, the Erasmus grant, passwords, the thesis and AI tools | 8 / 8 | 4.2 s |
 | Not in the sources | resits, parking, the rector, the wifi password | 4 / 4 | 3.4 s |
-| **All** | | **24 / 24** | **2.5 s** |
+| **All** | | **32 / 32** | **2.5 s** |
 
-qwen3:4b-instruct through Ollama on a regular desktop PC, no GPU server. The same result in every run since (seven in a row); a small model is not deterministic, so run it
+qwen3:4b-instruct through Ollama on a regular desktop PC, no GPU server. The same result in every run since the fixes; a small model is not deterministic, so run it
 yourself: `flask --app demo ai-eval` (it works on a copy of the demo, so the actions change nothing).
 
 **What the first runs found, and how it was fixed in code (not in the prompt):**
@@ -122,6 +123,10 @@ yourself: `flask --app demo ai-eval` (it works on a copy of the demo, so the act
 | "Mark … as handed in" sometimes only talked, without doing it | A clear hand-in is done by the code |
 | Parking and the wifi password got unrelated passages after "no information" | An answer that says it does not know stays one sentence, with no sources |
 | "How do I apply for a resit?" matched pages about *applying* | A keyword match is not enough when most of the question's words are in no source |
+| "Summarise my week" used no tool and made up rooms | Several tools run for one question; the first lines are written by the code |
+| "What should I learn next in my roadmap?" started building a new roadmap | A question never changes anything: an action runs only when it was asked for |
+| "Is the AI working?" searched the guide pages and invented an answer | Questions about the app itself go to a tool that reads its state |
+| "My Databases class on Monday" was looked up on the wrong day | A day named in the question is worked out by the code |
 
 ## Features
 
@@ -227,9 +232,9 @@ If demo rows ever got into your own data: `flask --app app clean-demo` (a backup
 ## Tests and evaluations
 
 ```bash
-python -m pytest                    # 89 tests; no model needed
+python -m pytest                    # 91 tests; no model needed
 flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR, keyword vs semantic vs hybrid (+ rerank, + HyDE)
-flask --app demo ai-eval            # the assistant's 24 questions (needs Ollama; runs on a copy of the demo)
+flask --app demo ai-eval            # the assistant's 32 questions (needs Ollama; runs on a copy of the demo)
 ```
 
 ## How it is built
@@ -263,7 +268,7 @@ metro/
   rag/mydata.py        the student's own courses, assignments, roadmaps and degree as documents
   rag/evaluate.py      Recall@3 and MRR over eval_set.json
   templates/, static/  server-rendered pages; one stylesheet with a dark and a light theme; no framework
-tests/                 89 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
+tests/                 91 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
 ```
 
 ## Privacy

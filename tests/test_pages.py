@@ -184,7 +184,8 @@ def test_data_cards_get_a_first_line_from_the_code(app):
     line = blocks.code_lead([card])
     assert line.startswith(f"{card['count']} due soon: 1 late") and line.endswith('.')
     cls = blocks.build('classes', {}, bot.run_tool('classes', {'date': 'tomorrow'}))
-    assert blocks.code_lead([cls]).endswith(' tomorrow.') and 'on tomorrow' not in blocks.code_lead([cls])
+    lead = blocks.code_lead([cls])
+    assert ' tomorrow' in lead and 'on tomorrow' not in lead and ' in ' in lead      # a few classes: named, with the room
     assert blocks.code_lead([{'type': 'confirm', 'ok': True, 'text': 'x'}]) is None       # an action keeps the model's line
 
 

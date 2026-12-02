@@ -71,7 +71,8 @@ def build(name, args, result):
         items = [{'title': e['title'], 'sub': e['place'] or e['course'] or '', 'right': e['when'],
                   'tag': filters.rel(e['days_left']), 'tag_cls': 'soon' if (e['days_left'] or 0) <= 7 else ''} for e in result]
         return {'type': 'groups', 'title': 'Exams', 'icon': 'assignments', 'cat': 'cat-due', 'count': len(items),
-                'groups': [{'label': 'Coming', 'cat': 'cat-due', 'items': items}] if items else [], 'empty': 'No exams coming.'}
+                'groups': [{'label': 'Coming', 'cat': 'cat-due', 'items': items}] if items else [], 'empty': 'No exams coming.',
+                'data': result}
 
     if name == 'credits' and isinstance(result, dict):
         fmt = lambda n: f"{n:g} cr"  # noqa: E731
@@ -86,6 +87,61 @@ def build(name, args, result):
                 'count': sum(len(x['items']) for x in result['sections']),
                 'groups': [{'label': x['section'], 'cat': 'cat-learn',
                             'items': [{'title': i, 'url': f"/courses/{result['code']}"} for i in x['items']]} for x in result['sections']]}
+
+    if name == 'week_classes' and isinstance(result, dict):
+        groups = [{'label': _day_label(d['date']), 'cat': 'cat-class', 'items': [
+            {'time': l['start'], 'time_end': l['end'], 'title': l['title'], 'sub': l['room'] or 'No room', 'tag': l['note'] or '',
+             'tag_cls': 'soon' if l['note'] else '', 'url': f"/courses/{(l['code'] or '').split('-')[0]}" if l['code'] else ''}
+            for l in d['lessons']]} for d in result['by_day']]
+        return {'type': 'groups', 'title': 'Classes over days', 'icon': 'calendar', 'cat': 'cat-class',
+                'count': sum(len(g['items']) for g in groups), 'groups': groups, 'empty': 'No classes in those days.',
+                'days': len(groups)}
+
+    if name == 'look_ahead' and isinstance(result, list):
+        groups = [{'label': f"{w['week']} · {w['full_percent']}% full", 'cat': 'cat-due' if w['full_percent'] >= 80 else 'cat-plain',
+                   'items': [{'title': f"{w['lesson_hours']:g} h of lessons, {w['work_hours']:g} h of work due", 'url': '/ahead'}]
+                   + [{'title': a['title'], 'right': a['due'], 'url': '/assignments'} for a in w['due']]} for w in result]
+        return {'type': 'groups', 'title': 'Look ahead', 'icon': 'ahead', 'cat': 'cat-due', 'count': len(result), 'groups': groups,
+                'data': result, 'which': (args or {}).get('which', '')}
+
+    if name == 'degree_groups' and isinstance(result, dict) and result.get('found'):
+        items = [{'title': g['group'], 'right': f"{g['missing']:g} cr missing",
+                  'sub': f"{g['passed']:g} passed + {g['running']:g} running of {g['needs']:g}", 'url': '/degree'} for g in result['groups']]
+        return {'type': 'groups', 'title': 'Degree by group', 'icon': 'degree', 'cat': 'cat-learn', 'count': len(items),
+                'groups': [{'label': result['programme'], 'cat': 'cat-learn', 'items': items}], 'data': result}
+
+    if name == 'notes_list' and isinstance(result, dict):
+        items = [{'title': n['text'], 'sub': f"{n['course']}{' · ' + n['chapter'] if n['chapter'] else ''}", 'right': n['date'],
+                  'url': f"/courses/{n['code']}#notes"} for n in result['notes']]
+        return {'type': 'groups', 'title': 'Notes', 'icon': 'book', 'cat': 'cat-learn', 'count': len(items),
+                'groups': [{'label': result['course'] or 'All courses', 'cat': 'cat-learn', 'items': items}] if items else [],
+                'empty': 'No notes yet.'}
+
+    if name == 'roadmaps_list' and isinstance(result, list):
+        items = [{'title': r['title'], 'sub': f"Next: {r['next_topic']}" if r.get('next_topic') else (r['course'] or ''),
+                  'right': f"{r['done']}/{r['topics']} topics", 'url': f"/roadmaps/{r['id']}"} for r in result]
+        return {'type': 'groups', 'title': 'Roadmaps', 'icon': 'roadmap', 'cat': 'cat-study', 'count': len(items),
+                'groups': [{'label': 'Your roadmaps', 'cat': 'cat-study', 'items': items}] if items else [],
+                'empty': 'No roadmaps yet.', 'data': result}
+
+    if name == 'sync_status' and isinstance(result, dict):
+        def when(x):
+            return ('ok · ' if x['ok'] else 'failed · ') + x['at'] if x else 'never'
+        items = [{'title': 'Timetable (Lukkarikone)', 'sub': f"{result['timetable_links']} link(s)", 'right': when(result['last_sync']['timetable']), 'url': '/settings'},
+                 {'title': 'Moodle deadlines', 'sub': f"{result['moodle_calendar_links']} link(s)", 'right': when(result['last_sync']['moodle calendar']), 'url': '/settings'},
+                 {'title': 'AI plans', 'right': when(result['last_sync']['AI tasks']), 'url': '/settings'},
+                 {'title': 'Local AI', 'right': result['local_ai'], 'url': '/settings'},
+                 {'title': 'Moodle token', 'right': str(result['moodle_token']), 'url': '/settings'}]
+        return {'type': 'groups', 'title': 'Connections', 'icon': 'plug', 'cat': 'cat-plain', 'count': len(items),
+                'groups': [{'label': 'Sources and their last sync', 'cat': 'cat-plain', 'items': items}], 'data': result}
+
+    if name == 'oma_record' and isinstance(result, dict):
+        items = ([{'title': f"{t['semester']}", 'right': f"{t['credits']} cr · grade {t['grade']}", 'url': '/oma'} for t in result['passed_by_semester']]
+                 + [{'title': x['course'], 'sub': x['status'], 'right': f"until {x['signup_until']}" if x['signup_until'] else '', 'url': '/oma'}
+                    for x in result['signups']])
+        return {'type': 'groups', 'title': 'OMA record (mock)', 'icon': 'lock', 'cat': 'cat-exam', 'count': len(items),
+                'groups': [{'label': 'A mock: made-up student, until Metropolia allows reading OMA', 'cat': 'cat-exam', 'items': items}],
+                'data': result, 'focus': (args or {}).get('focus', '')}
 
     if name == 'mark_assignment_done' and isinstance(result, dict):
         if result.get('ok'):
@@ -153,20 +209,63 @@ def code_lead(cards):
                 return c.get('empty') or 'No classes.'
             day = next(iter(groups), '').split(' · ')[0]
             when = day.lower() if day in ('Today', 'Tomorrow') else f'on {day}'
-            return f"{n} {'class' if n == 1 else 'classes'} {when}." if day else f'{n} classes.'
+            head = f"{n} {'class' if n == 1 else 'classes'} {when}" if day else f'{n} classes'
+            items = c['groups'][0]['items'] if c.get('groups') else []
+            if 0 < len(items) <= 3:              # few: say them, with the room (the question is often "where")
+                return head + ': ' + '; '.join(f"{it['title']} {it['time']}–{it['time_end']} in {it['sub']}" for it in items) + '.'
+            return head + '.'
         if c['title'] == 'What to study':
             return f"{n} {'thing' if n == 1 else 'things'} to study today." if n else 'Nothing planned for today.'
         if c['title'] == 'Exams':
             if not n:
                 return 'No exams coming.'
-            e = c['groups'][0]['items'][0]
-            return f"Your next exam: {e['title']}, {e['right']} ({e['tag']})." + (f' {n - 1} more after it.' if n > 1 else '')
+            e, d = c['groups'][0]['items'][0], c['data'][0]
+            where = f", {d['place']}" if d.get('place') else ''
+            return f"Your next exam: {e['title']}, {e['right']} ({e['tag']}){where}." + (f' {n - 1} more after it.' if n > 1 else '')
         if c['title'] == 'Credits':
             d = c['data']
             return (f"You have {d['passed']:g} of {d['target']:g} credits; {d['still_needed']:g} still needed "
                     f"({d['still_needed_after_running']:g} after the {d['running']:g} running now).")
         if c['title'].startswith('Course · '):
             return f"{c['title'][9:]}: {', '.join(g['label'] for g in c['groups'])}."
+        if c['title'] == 'Classes over days':
+            return f"{n} {'class' if n == 1 else 'classes'} on {c['days']} {'day' if c['days'] == 1 else 'days'}." if n else 'No classes in those days.'
+        if c['title'] == 'Look ahead':
+            if c.get('which') == 'next' and len(c['data']) > 1:
+                w = c['data'][1]
+                return (f"Next week is {w['full_percent']}% full: {w['lesson_hours']:g} h of lessons and {w['work_hours']:g} h of work "
+                        f"due ({len(w['due'])} deadline{'s' if len(w['due']) != 1 else ''}).")
+            w = max(c['data'], key=lambda x: x['full_percent'])
+            return f"The fullest of the next four weeks: {w['week'].lower()} ({w['full_percent']}% full, {w['work_hours']:g} h of work due)."
+        if c['title'] == 'Degree by group':
+            d = c['data']
+            asked = next((g for g in d['groups'] if d.get('asked') and g['group'].lower().startswith(d['asked'][:5])), None)
+            if asked:
+                return (f"{asked['group']}: {asked['missing']:g} cr still missing ({asked['passed']:g} passed and "
+                        f"{asked['running']:g} running of {asked['needs']:g}).")
+            g = max(d['groups'], key=lambda x: x['missing'])
+            return f"Most missing: {g['group']} ({g['missing']:g} cr). {len(d['groups'])} groups in {d['programme']}."
+        if c['title'] == 'Notes':
+            return f"{n} {'note' if n == 1 else 'notes'}, newest first." if n else 'No notes yet.'
+        if c['title'] == 'Roadmaps':
+            if not n:
+                return 'No roadmaps yet.'
+            parts = [f"{r['title']}: {r['done']} of {r['topics']} topics done" + (f"; next: {r['next_topic']}" if r.get('next_topic') else '')
+                     for r in c['data'][:3]]
+            return '. '.join(parts) + '.'
+        if c['title'] == 'Connections':
+            d = c['data']
+            return (f"Timetable: {d['timetable_links']} link(s), Moodle: {d['moodle_calendar_links']} link(s); the local AI is {d['local_ai']}.")
+        if c['title'] == 'OMA record (mock)':
+            d = c['data']
+            if c.get('focus') == 'signups' and d['signups']:
+                parts = [f"{x['course']} ({x['status'].lower()}{', until ' + x['signup_until'] if x['signup_until'] else ''})" for x in d['signups']]
+                return f"Signups in the mock (a made-up student): {'; '.join(parts)}. The real ones come from OMA once Metropolia allows it."
+            if c.get('focus') == 'now':
+                return (f"Running now in the mock (a made-up student): {', '.join(d['running_now'])}. "
+                        f"The real record is read once Metropolia allows it.")
+            return (f"This is the mock (a made-up student, {d['student']}): grade {d['grade']}, {d['credits_passed']:g} of "
+                    f"{d['target']} credits. The real OMA record is read once Metropolia allows it.")
         if c['title'] == 'Reminders and steps':
             return f"{n} {'reminder or step' if n == 1 else 'reminders and steps'}." if n else 'Nothing for that day.'
     return None
