@@ -136,8 +136,8 @@ def build(name, args, result):
                 'groups': [{'label': 'Sources and their last sync', 'cat': 'cat-plain', 'items': items}], 'data': result}
 
     if name == 'oma_record' and isinstance(result, dict):
-        items = ([{'title': f"{t['semester']}", 'right': f"{t['credits']} cr · grade {t['grade']}", 'url': '/oma'} for t in result['passed_by_semester']]
-                 + [{'title': x['course'], 'sub': x['status'], 'right': f"until {x['signup_until']}" if x['signup_until'] else '', 'url': '/oma'}
+        items = ([{'title': f"{t['semester']}", 'right': f"{t['credits']} cr · grade {t['grade']}", 'url': '/degree?view=oma'} for t in result['passed_by_semester']]
+                 + [{'title': x['course'], 'sub': x['status'], 'right': f"until {x['signup_until']}" if x['signup_until'] else '', 'url': '/degree?view=oma'}
                     for x in result['signups']])
         return {'type': 'groups', 'title': 'OMA record (mock)', 'icon': 'lock', 'cat': 'cat-exam', 'count': len(items),
                 'groups': [{'label': 'A mock: made-up student, until Metropolia allows reading OMA', 'cat': 'cat-exam', 'items': items}],

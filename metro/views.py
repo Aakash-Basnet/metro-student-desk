@@ -287,16 +287,19 @@ def ahead():
 
 @bp.get('/degree')
 def degree():
-    from . import programme
+    """Two views of one study record: the one the student keeps today, and (view=oma) the same record as OMA would give it:
+    a mock with made-up data until Metropolia allows reading OMA."""
+    from . import oma_demo, programme
+    if request.args.get('view') == 'oma':
+        return render_template('study_record.html', r=oma_demo.view(), tab='oma')
     return render_template('degree.html', d=planner.degree(), running=planner.classes(), prog=programme.progress(),
-                           prog_files=programme.files_here())
+                           prog_files=programme.files_here(), tab='mine')
 
 
 @bp.get('/oma')
 def study_record():
-    """A mock of the OMA study record: what Metro could show once Metropolia allows reading OMA (made-up data)."""
-    from . import oma_demo
-    return render_template('study_record.html', r=oma_demo.view())
+    """The old address of the OMA mock: now the Degree page's second view."""
+    return redirect(url_for('main.degree', view='oma'))
 
 
 @bp.post('/degree/course')

@@ -144,7 +144,7 @@ The pages, as grouped in the sidebar:
 - **Learning**
   - **Roadmaps:** the model orders a course's topics into stages and says which earlier topics each one builds on. A topic stays **locked** until those are done, and a **tree** shows the path from the first topic to the course's final goal. Ask the assistant ("make me a roadmap for Mobile Application Development") or build one from the Roadmaps page.
   - **Degree:** import your degree programme (a JSON file of its groups and courses) to see the credits still missing in each group; credits passed and running; courses by group (edit them in place); a transcript paste that marks courses passed.
-  - **OMA record (a mock):** what Metro could show from OMA once Metropolia allows it, with a made-up student: now, next (signups that need you), passed by semester with the grade on the right, teachers and parts, and what is left by module.
+    Its second tab, **From OMA (a mock)**, shows the same study record the way OMA would give it, once Metropolia allows it, with a made-up student: now, next (signups that need you), passed by semester with the grade on the right, teachers and parts, and what is left by module.
 - **Metropolia**
   - **Metro Helpdesk:** ask the sources (hybrid, keyword-only or semantic-only), see how each answer was found (each passage's keyword rank, semantic rank and fused score), what is indexed, the evaluation, and a diagram of the hybrid system.
 - **Ask AI:** the assistant, in the bottom-right corner of every page. Its answers come as organised cards built from the real data, and about Metropolia with links to their sources. It can also act: add, tick off, move and delete reminders, mark an assignment handed in, build a roadmap, save a quick note and find your latest note on a course or chapter. It never says it did something it did not.
@@ -166,7 +166,7 @@ different reasons are behind the made-up data:
 | Timetable, classes, exams | Lukkarikone (its iCal export) | **Privacy.** It works with real data today; my own timetable does not belong in a public repo. |
 | Deadlines, assignments | Moodle (its calendar export) | **Privacy,** as above. |
 | Metro Helpdesk answers | Metropolia's public pages | **Permission pending.** 22 demo pages written for the app stand in. |
-| OMA record | OMA (credits, the study plan, enrolments) | **Permission pending.** A mock with a made-up student. |
+| Degree · From OMA | OMA (credits, the study plan, enrolments) | **Permission pending.** A mock with a made-up student. |
 | Handed-in status, a course's weeks | the Moodle token | **Permission pending.** The demo shows what it would add. |
 
 The plans, reminders, the roadmap and the assistant's answers in the demo were really produced by the local model.
@@ -186,7 +186,7 @@ The plans, reminders, the roadmap and the assistant's answers in the demo were r
 | ![Look ahead](screenshots/06-look-ahead-dark.png) | ![Roadmaps](screenshots/08-roadmaps-dark.png) |
 | ![A roadmap: the tree](screenshots/07-roadmap-tree-dark.png) | ![A roadmap: the list](screenshots/07-roadmap-list-dark.png) |
 | ![Degree](screenshots/09-degree-dark.png) | ![Settings](screenshots/10-settings-dark.png) |
-| ![OMA record: a mock until Metropolia allows reading OMA](screenshots/18-oma-record-dark.png) | |
+| ![Degree, the From OMA tab: a mock until Metropolia allows reading OMA](screenshots/18-oma-record-dark.png) | |
 | ![Metro Helpdesk](screenshots/13-helpdesk-dark.png) | ![The assistant: a school-service answer with its source (a demo page)](screenshots/11-assistant-dark.png) |
 | ![The assistant: suggested questions](screenshots/14-chat-start-dark.png) | ![The assistant: deadlines and classes as cards](screenshots/15-chat-due-dark.png) |
 | ![The assistant: what to study](screenshots/16-chat-study-dark.png) | ![The assistant acts: a reminder at a time, a note](screenshots/17-chat-actions-dark.png) |
@@ -248,7 +248,7 @@ metro/
   moodle.py            the Moodle calendar link; the Moodle web service (token) is switched off until allowed
   planner.py           assignments by date, exams, class bars, the four-week look ahead, the degree
   transcript.py        transcript lines -> passed courses
-  oma_demo.py          the OMA record mock: made-up data, shown until Metropolia allows reading OMA
+  oma_demo.py          the Degree page's From OMA tab: a mock with made-up data until Metropolia allows reading OMA
   sync.py              runs every source, then the AI tasks; the background loop
   ai/llm.py            the Ollama client (JSON answers and tool-calling chat)
   ai/tasks.py          AI tasks: assignment plans, reminders, what to study today
@@ -276,12 +276,12 @@ tests/                 91 pytest tests: parsing, sync, planning checks, the road
 - Everything stays on the student's computer: the database, the model, and the encrypted token and links.
 - Teachers' names from the timetable are not stored.
 - Moodle files are not downloaded.
-- OMA (Peppi) is not read. It has no export, so the transcript is pasted by the student. The OMA record page is a mock with a made-up student.
+- OMA (Peppi) is not read. It has no export, so the transcript is pasted by the student. The Degree page's From OMA tab is a mock with a made-up student.
 - Nothing that needs Metropolia's permission runs: OMA is not read, Metropolia's pages are not crawled (demo pages stand in), and the Moodle token is off. When allowed, the crawler reads only public pages and skips author lists and blog posts (no staff names in bulk). The student's own data is indexed and embedded on this computer only.
 
 ## What is next
 
-- **OMA (student services):** waiting for Metropolia's answer on whether reading one's own OMA pages is allowed. The OMA record page shows, with made-up data, what it would give: the courses running now, the signups that need the student, the grades by semester with their teachers and parts, and what is left by module.
+- **OMA (student services):** waiting for Metropolia's answer on whether reading one's own OMA pages is allowed. The Degree page's From OMA tab shows, with made-up data, what it would give: the courses running now, the signups that need the student, the grades by semester with their teachers and parts, and what is left by module.
 - **Metropolia's own pages for Metro Helpdesk:** the Student's Guide, the library guides and the IT Services wiki, once Metropolia
   allows it (the crawler is ready; one setting turns it on). The curricula (opinto-opas) stay out: they answer every request with
   a browser check.

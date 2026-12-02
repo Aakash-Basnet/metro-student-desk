@@ -1,0 +1,5 @@
+{# the Degree page's two views: the record the student keeps today, and the same record as OMA would give it (a mock) #}
+<nav class="view-tabs" aria-label="Degree views">
+  <a href="{{ url_for('main.degree') }}" class="{{ 'on' if tab == 'mine' }}">{{ icon('degree', 'sm') }} Your record</a>
+  <a href="{{ url_for('main.degree', view='oma') }}" class="{{ 'on' if tab == 'oma' }}">{{ icon('lock', 'sm') }} From OMA (mock)</a>
+</nav>

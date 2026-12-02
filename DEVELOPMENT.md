@@ -19,7 +19,7 @@ I was already working on a larger personal project with a study and planning par
 5. **Metro Helpdesk:** hybrid retrieval-augmented generation over the public student-service pages, with an evaluation set.
 6. **The interface:** grouped navigation, one colour per kind of information, light and dark themes, the assistant in the bottom-right corner.
 7. **The rest:** importing a degree programme, your own exams and events, a course's week, quick notes, timed reminders and notifications, a demo-data switch, and change-only re-reading of the Helpdesk sources.
-8. **An OMA record mock:** reading OMA waits for Metropolia's permission, so this page shows, with a made-up student, what the real
+8. **An OMA record mock:** reading OMA waits for Metropolia's permission, so the Degree page's second tab shows, with a made-up student, what the real
    record would look like: now, next (signups that need the student), passed by semester with grades, teachers and parts, and what is left by module.
 
 ## Decisions and why
@@ -117,6 +117,7 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 ## Still open
 
-- OMA, depending on Metropolia's answer. The OMA record page already shows, with made-up data, what it would give.
+- OMA, depending on Metropolia's answer. The Degree page's From OMA tab already shows, with made-up data, what it would give (first a page of its own, then
+  merged into Degree: two pages for one study record felt redundant).
 - Metropolia's own pages for the Helpdesk once allowed (the Student's Guide, library, IT wiki; later the main website, Finnish pages, earlier theses), and the Moodle token.
 - Feedback from other students.

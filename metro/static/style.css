@@ -567,6 +567,9 @@ main { min-width: 0; }   /* a wide tree scrolls inside its card instead of widen
 .view-tabs { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
 .view-tabs button { background: none; border: 0; padding: 6px 14px; border-radius: 8px; color: var(--muted); font-weight: 600; }
 .view-tabs button.on { background: var(--c-study-bg); color: var(--text); }
+.view-tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 8px; color: var(--muted); font-weight: 600; }
+.view-tabs a:hover { text-decoration: none; color: var(--text); }
+.view-tabs a.on { background: var(--c-learn-bg); color: var(--text); }
 .tree .edge { stroke-width: 2; }
 .tree .edge.locked { stroke: var(--muted); opacity: .55; stroke-dasharray: 5 4; }
 .tree .edge.goal { stroke-width: 1.6; }

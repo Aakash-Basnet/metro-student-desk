@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
 {% from '_icons.html' import icon %}
-{% block title %}OMA record{% endblock %}
-{% block heading %}OMA record{% endblock %}
+{% block title %}Degree · from OMA{% endblock %}
+{% block heading %}Degree{% endblock %}
 {% block intro %}<p>Your studies the way OMA keeps them: what runs now, what comes next, what you passed and what is left.</p>{% endblock %}
 {% block body %}
+{% include '_degree_tabs.html' %}
 
 {% macro course(c) %}
   <article class="omc st-{{ c.cat }}">
@@ -29,8 +30,8 @@
   {{ icon('lock') }}
   <div><strong>A mock: this is what Metro could show from OMA once Metropolia allows it.</strong>
     OMA has no export, and the request to read it is still waiting for Metropolia's answer. Everything below is made up:
-    the student, the teachers and the grades. It is the same study record as the <a href="{{ url_for('main.degree') }}">Degree</a>
-    page, which you fill in yourself today; read from OMA, it would fill itself.</div>
+    the student, the teachers and the grades. It is the same study record as <a href="{{ url_for('main.degree') }}">Your record</a>,
+    which you fill in yourself today; read from OMA, it would fill itself.</div>
 </div>
 
 <section class="card om-hero cat-learn">
