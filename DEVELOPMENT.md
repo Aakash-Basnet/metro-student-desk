@@ -66,7 +66,7 @@ I was already working on a larger personal project with a study and planning par
   the first line are written by the code. The Helpdesk questions were all answered right; out-of-scope ones ("resits",
   parking, the rector) are refused instead of guessed.
 - **The vector store had quietly fallen back to a plain scan.** Checking the build against the RAG architecture guide
-  showed that FAISS, the guide's vector store, was only used when installed, and it never had been. FAISS is now required:
+  showed that FAISS, the guide's vector store, was only used when installed, and it never had been. FAISS is now always the vector store, as the guide sets out:
   the index is saved next to the database, reloaded, and rebuilt when the chunks or the model change. A test checks that it
   finds exactly what a plain cosine computation finds, and both evaluations were run again on it.
 - **Two more, found by the assistant's test set:** "Mark ... as handed in" sometimes only talked without doing it (a clear

@@ -83,7 +83,7 @@ facts (and cites a source, for school services). A question the sources do not c
 | Not in the sources | resits, parking, the rector, the wifi password | 4 / 4 | 3.4 s |
 | **All** | | **24 / 24** | **2.5 s** |
 
-qwen3:4b-instruct through Ollama on a normal PC. The same result in every run since (seven in a row, the last three on FAISS); a small model is not deterministic, so run it
+qwen3:4b-instruct through Ollama on a normal PC. The same result in every run since (seven in a row); a small model is not deterministic, so run it
 yourself: `flask --app demo ai-eval` (it works on a copy of the demo, so the actions change nothing).
 
 **What the first runs found, and how it was fixed in code (not in the prompt):**
