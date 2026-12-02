@@ -138,3 +138,51 @@ def _whole(courses):
     graded = [c for c in courses if c['grade'].isdigit() and c['credits']]
     w = sum(c['credits'] for c in graded)
     return round(sum(int(c['grade']) * c['credits'] for c in graded) / w) if w else None
+
+
+# ------------------------------------------------------------------ the next semester's course offering (for the advisor)
+# Shaped like OMA's Enrollments page: each implementation with its signup window, dates, language, seats, weekly class times
+# and prerequisites. Signup days are counted from today, so the demo never goes stale. Made up, like the rest of this page.
+# (code, name, credits, module, in the study plan, signup opens in / closes in N days, language, seats "taken/max",
+#  weekly slots [(weekday 0 = Monday, start, end)], prerequisites [codes])
+ALREADY = {'TX00EZ20': 'enrolled', 'TX00EZ12': 'pending'}      # next semester, already enrolled or waiting for approval
+OFFERINGS = [
+    ('TX00EZ20', 'Data Structures and Algorithms', 5, 'core', True, -12, 13, 'English', '30/40', [(1, '13:00', '16:00')], ['TX00EX12']),
+    ('TX00EZ12', 'Operating Systems', 5, 'core', True, -12, 13, 'English', '35/35', [(3, '13:00', '16:00')], ['TX00EX11']),
+    ('TX00EZ50', 'Cloud Services', 5, 'elective', True, -12, 6, 'English', '24/40', [(2, '09:00', '12:00')], []),
+    ('TX00FA10', 'Computer Networks', 5, 'core', True, -1, 13, 'English', '12/40', [(0, '13:00', '16:00')], ['TX00EX11']),
+    ('TX00FA22', 'Software Testing', 5, 'core', True, -1, 13, 'English', '20/40', [(1, '09:00', '12:00')], ['TX00EX12']),
+    ('TX00FA30', 'Web Back-end Development', 5, 'core', True, -1, 13, 'English', '18/40', [(3, '09:00', '12:00')], ['TX00EX20', 'TX00EY22']),
+    ('TX00FD01', 'Machine Learning Basics', 5, 'elective', True, -1, 13, 'English', '31/40', [(0, '13:00', '16:00')], ['TX00EY09']),
+    ('TX00FD07', 'Game Development', 5, 'elective', True, -1, 13, 'English', '40/40', [(4, '09:00', '12:00')], []),
+    ('TX00FC09', 'Professional English', 3, 'languages', True, -1, 13, 'English', '15/30', [(2, '13:00', '15:00')], []),
+    ('TX00FC05', 'Swedish for Engineers', 3, 'languages', True, -1, 13, 'Finnish', '10/30', [(4, '13:00', '15:00')], []),
+    ('TX00FD15', 'Mobile Game UX', 5, 'elective', False, -1, 13, 'English', '9/30', [(4, '09:00', '12:00')], ['TX00EY45']),
+    ('TX00FD20', 'Data Visualisation', 5, 'elective', True, -30, -3, 'English', '22/30', [(2, '09:00', '12:00')], []),
+    ('TX00FB40', 'Innovation Project', 10, 'project', True, 40, 55, 'English', '0/60', [(0, '09:00', '16:00')], []),
+    ('TX00FE01', 'Work placement', 30, 'placement', True, -1, 13, 'English', '', [], ['120cr']),
+]
+
+
+def offerings(today=None):
+    """The offering as dicts, with the signup window as real dates."""
+    today = today or clock.today()
+    names = dict((k, n) for k, n, _ in MODULES)
+    out = []
+    for code, name, cr, module, in_plan, opens, closes, lang, seats, slots, needs in OFFERINGS:
+        out.append({'code': code, 'name': name, 'credits': cr, 'module': names[module], 'module_key': module,
+                    'in_plan': in_plan, 'opens': today + timedelta(days=opens), 'closes': today + timedelta(days=closes),
+                    'language': lang, 'seats': seats, 'slots': slots, 'needs': needs, 'already': ALREADY.get(code, '')})
+    return out
+
+
+def record(today=None):
+    """What the advisor needs to know about the student: passed and running codes, credits per module, the language."""
+    passed = {c[0]: c for c in PASSED}
+    running = {c[0]: c for c in RUNNING}
+    done = {k: sum(c[2] for c in PASSED if c[3] == k) for k, _, _ in MODULES}
+    now = {k: sum(c[2] for c in RUNNING if c[3] == k) for k, _, _ in MODULES}
+    modules = [{'key': k, 'name': n, 'target': t, 'passed': done[k], 'running': now[k], 'missing': max(0, t - done[k] - now[k])}
+               for k, n, t in MODULES]
+    return {'passed': set(passed), 'running': set(running), 'credits': sum(c[2] for c in PASSED),
+            'modules': modules, 'language': 'English', 'names': {c[0]: c[1] for c in PASSED + RUNNING}}

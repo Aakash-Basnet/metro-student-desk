@@ -1,0 +1,68 @@
+"""The registration advisor: the code checks every course against the rules, the model chooses, and the code checks the
+model's choice (a wrong answer never reaches the student). Runs on the OMA mock; the model is faked here."""
+from datetime import date
+
+from metro.ai import advisor, bot, llm
+
+TODAY = date(2026, 12, 2)
+
+
+def test_every_rule_gives_its_reason(app):
+    c = advisor.check(TODAY)
+    why = {p['name']: p['why'] for p in c['not_possible']}
+    assert any('full' in w for w in why['Game Development'])
+    assert any('taught in Finnish only' in w for w in why['Swedish for Engineers'])
+    assert any('signup closed' in w for w in why['Data Visualisation'])
+    assert any('signup opens' in w for w in why['Innovation Project'])
+    assert any('needs 120 credits' in w for w in why['Work placement'])
+    possible = {p['name']: p for p in c['possible']}
+    assert possible['Computer Networks']['clashes_with'] == ['TX00FD01']           # the same Monday afternoon
+    assert any('finish this semester' in n for n in possible['Web Back-end Development']['notes'])
+    assert any('not in your study plan' in n for n in possible['Mobile Game UX']['notes'])
+    assert c['room'] == 20                                                         # 30 minus the 10 already in
+
+
+def test_the_code_checks_the_models_choice(app):
+    c = advisor.check(TODAY)
+    wrong = [{'code': 'TX99ZZ99', 'reason': 'made up'},                           # not a course
+             {'code': 'TX00FD07', 'reason': 'full'},                              # not possible
+             {'code': 'TX00FA10', 'reason': 'ok'}, {'code': 'TX00FD01', 'reason': 'clashes with the one above'},
+             {'code': 'TX00FA22', 'reason': 'ok'}, {'code': 'TX00FA30', 'reason': 'ok'},
+             {'code': 'TX00EZ50', 'reason': 'ok'}, {'code': 'TX00FC09', 'reason': 'over the room'}]
+    picks = advisor.validate(wrong, c)
+    assert [p['code'] for p in picks] == ['TX00FA10', 'TX00FA22', 'TX00FA30', 'TX00EZ50']
+    assert sum(p['credits'] for p in picks) <= c['room']
+
+
+def test_a_wrong_answer_falls_back_and_a_short_one_is_completed(app, monkeypatch):
+    monkeypatch.setattr(llm, 'ask_json', lambda *a, **k: {'picks': [{'code': 'TX99ZZ99', 'reason': 'x'}]})
+    r = advisor.advise(use_ai=True, today=TODAY)
+    assert r['made_by'] == 'code' and r['total'] == 20                             # nothing usable: the rules choose
+    monkeypatch.setattr(llm, 'ask_json', lambda *a, **k: {'picks': [{'code': 'TX00EZ50', 'reason': 'Cloud closes first'}]})
+    r = advisor.advise(use_ai=True, today=TODAY)
+    assert r['made_by'] == 'ai' and r['picks'][0]['code'] == 'TX00EZ50'
+    assert any(p['added'] for p in r['picks']) and r['total'] > 5                  # the check filled the room, and says so
+
+    def down(*a, **k):
+        raise llm.AIUnavailable('off')
+    monkeypatch.setattr(llm, 'ask_json', down)
+    assert advisor.advise(use_ai=True, today=TODAY)['made_by'] == 'code'
+
+
+def test_reasons_use_names_and_never_call_a_running_course_completed(app):
+    c = advisor.check(TODAY)
+    out = advisor._names('builds on a completed prerequisite (Databases), same window as TX00FA10', c)
+    assert out == 'builds on Databases (finishing this semester), same window as Computer Networks'
+
+
+def test_the_page_and_the_assistant(app, client):
+    from metro.db import set_setting
+    set_setting('ai_on', False)
+    html = client.get('/degree?view=oma').data.decode()
+    assert 'Registration advisor' in html and 'Ask the advisor' in html
+    client.post('/degree/advice')
+    html = client.get('/degree?view=oma').data.decode()
+    assert 'sign up by' in html and 'Not possible' in html and 'you register in OMA yourself' in html
+    assert bot._data_first('What should I sign up for next semester?') == ('registration_advice', {})
+    assert bot._data_first('Which courses should I take next spring?') == ('registration_advice', {})
+    assert bot._data_first('How do I enrol for the academic year?') is None

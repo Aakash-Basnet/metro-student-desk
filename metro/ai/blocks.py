@@ -143,6 +143,17 @@ def build(name, args, result):
                 'groups': [{'label': 'A mock: made-up student, until Metropolia allows reading OMA', 'cat': 'cat-exam', 'items': items}],
                 'data': result, 'focus': (args or {}).get('focus', '')}
 
+    if name == 'registration_advice' and isinstance(result, dict) and 'picks' in result:
+        url = '/degree?view=oma#advisor'
+        picks = [{'title': p['name'], 'sub': p['reason'], 'right': f"{p['credits']} cr · by {p['closes']}", 'url': url,
+                  'tag': 'added by the check' if p.get('added') else ''} for p in result['picks']]
+        nope = [{'title': x['name'], 'sub': x['why'], 'url': url} for x in result['not_possible']]
+        groups = [{'label': f"Sign up for ({result['total']} of {result['room']} cr)", 'cat': 'cat-study', 'items': picks}]
+        if nope:
+            groups.append({'label': 'Not possible', 'cat': 'cat-plain', 'items': nope})
+        return {'type': 'groups', 'title': 'Registration advice', 'icon': 'bot', 'cat': 'cat-study', 'count': len(picks),
+                'groups': groups, 'data': result}
+
     if name == 'mark_assignment_done' and isinstance(result, dict):
         if result.get('ok'):
             return {'type': 'confirm', 'ok': True, 'text': f"Marked as handed in: {result['marked']}"}
@@ -266,6 +277,12 @@ def code_lead(cards):
                         f"The real record is read once Metropolia allows it.")
             return (f"This is the mock (a made-up student, {d['student']}): grade {d['grade']}, {d['credits_passed']:g} of "
                     f"{d['target']} credits. The real OMA record is read once Metropolia allows it.")
+        if c['title'] == 'Registration advice':
+            d = c['data']
+            names = ', '.join(p['name'] for p in d['picks'])
+            first = min((p['closes'] for p in d['picks']), default='')
+            return (f"Sign up for {names} ({d['total']} of {d['room']} cr){', the first signup closes ' + first if first else ''}. "
+                    f"On the OMA mock until Metropolia allows reading OMA; you register in OMA yourself.")
         if c['title'] == 'Reminders and steps':
             return f"{n} {'reminder or step' if n == 1 else 'reminders and steps'}." if n else 'Nothing for that day.'
     return None

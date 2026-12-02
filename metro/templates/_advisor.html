@@ -1,0 +1,44 @@
+{# The registration advisor: which courses to sign up for next semester. The code checks, the model chooses and explains. #}
+<section class="card cat-study adv" id="advisor">
+  <div class="card-head">
+    <div class="title">{{ icon('bot') }}<div><span class="eyebrow">Registration advisor · {{ r.next.label }}</span>
+      <h2>Which courses to sign up for</h2></div></div>
+    <div class="row" style="align-items:center;gap:8px">
+      {% if advice %}<span class="tag {{ 'ai' if advice.made_by == 'ai' else '' }}">{{ 'AI' if advice.made_by == 'ai' else 'Rules' }}</span>{% endif %}
+      <form method="post" action="{{ url_for('main.degree_advice') }}"><button class="small {{ '' if advice else 'primary' }}">
+        {{ icon('sparkles', 'sm') }} {{ 'Ask again' if advice else 'Ask the advisor' }}</button></form>
+    </div>
+  </div>
+  {% if advice %}
+    <p class="adv-sum">
+      <b>{{ advice.total }} of {{ advice.room }} cr</b> of room next semester
+      {%- if advice.already %} (you are already in {% for a in advice.already %}{{ a.name }}, {{ a.credits }} cr, {{ 'waiting for approval' if a.status == 'pending' else a.status }}{{ '; ' if not loop.last }}{% endfor %}){% endif %}.
+      {% if advice.summary %}<span class="muted">{{ advice.summary }}</span>{% endif %}
+    </p>
+    <ol class="adv-picks">
+      {% for p in advice.picks %}
+        <li>
+          <div class="adv-main">
+            <strong>{{ p.name }}</strong> <span class="muted">{{ p.code }} · {{ p.credits }} cr · {{ p.module }}</span>
+            {% if p.added %}<span class="tag">added by the check</span>{% endif %}
+            <p>{{ p.reason }}</p>
+            <ul class="adv-checks">{% for c in p.checks %}<li>{{ icon('check', 'sm') }} {{ c }}</li>{% endfor %}</ul>
+          </div>
+          <span class="adv-when">{{ icon('clock', 'sm') }} sign up by<br><b>{{ p.closes }}</b></span>
+        </li>
+      {% endfor %}
+    </ol>
+    <div class="adv-more">
+      {% if advice.skipped %}<div><h4>Possible, not this time</h4>
+        <ul>{% for s in advice.skipped %}<li><b>{{ s.name }}</b> <span class="muted">{{ s.why }}</span></li>{% endfor %}</ul></div>{% endif %}
+      {% if advice.not_possible %}<div><h4>Not possible</h4>
+        <ul>{% for s in advice.not_possible %}<li><b>{{ s.name }}</b> <span class="muted">{{ s.why }}</span></li>{% endfor %}</ul></div>{% endif %}
+    </div>
+    <p class="hint">Advice only: you register in OMA yourself. The code checks every pick (the signup window, prerequisites,
+      seats, clashes, the language, the credit room); the local AI chooses among the possible courses and explains why.</p>
+  {% else %}
+    <p class="muted">The signup for {{ r.next.label }} is open. The advisor checks every course offered against your record (the signup
+      window, prerequisites, seats, clashes, the language) and the local AI picks the ones that move your degree forward, with a
+      reason for each.</p>
+  {% endif %}
+</section>

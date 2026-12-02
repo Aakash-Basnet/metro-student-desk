@@ -27,6 +27,8 @@
   {"kind": "every page", "q": "When did my timetable last sync?", "tool": "sync_status", "expect": ["Timetable"]},
   {"kind": "every page", "q": "What are my grades in OMA?", "tool": "oma_record", "expect": ["mock"]},
   {"kind": "every page", "q": "Do I have any course signups open?", "tool": "oma_record", "expect": ["Cloud Services", "mock"]},
+  {"kind": "advisor", "q": "What should I sign up for next semester?", "tool": "registration_advice", "expect": ["Sign up for"]},
+  {"kind": "advisor", "q": "Which courses can't I register for next spring, and why?", "tool": "registration_advice", "expect": ["Not possible"]},
   {"kind": "not in the sources", "q": "How do I apply for a resit?", "refuse": true},
   {"kind": "not in the sources", "q": "Where can I park on campus?", "refuse": true},
   {"kind": "not in the sources", "q": "Who is the rector of Metropolia?", "refuse": true},

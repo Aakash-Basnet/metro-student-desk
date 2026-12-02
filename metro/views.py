@@ -291,9 +291,19 @@ def degree():
     a mock with made-up data until Metropolia allows reading OMA."""
     from . import oma_demo, programme
     if request.args.get('view') == 'oma':
-        return render_template('study_record.html', r=oma_demo.view(), tab='oma')
+        from .ai import advisor
+        return render_template('study_record.html', r=oma_demo.view(), tab='oma', advice=advisor.latest())
     return render_template('degree.html', d=planner.degree(), running=planner.classes(), prog=programme.progress(),
                            prog_files=programme.files_here(), tab='mine')
+
+
+@bp.post('/degree/advice')
+def degree_advice():
+    """The registration advisor, made now (the local model chooses; without it, plain rules)."""
+    from .ai import advisor
+    r = advisor.advise(use_ai=llm.ready())
+    flash(f"The advisor picked {len(r['picks'])} courses ({r['total']} cr)." + ('' if r['made_by'] == 'ai' else ' By rules: the local AI is not running.'))
+    return redirect(url_for('main.degree', view='oma') + '#advisor')
 
 
 @bp.get('/oma')

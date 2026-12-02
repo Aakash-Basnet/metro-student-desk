@@ -21,6 +21,10 @@ I was already working on a larger personal project with a study and planning par
 7. **The rest:** importing a degree programme, your own exams and events, a course's week, quick notes, timed reminders and notifications, a demo-data switch, and change-only re-reading of the Helpdesk sources.
 8. **An OMA record mock:** reading OMA waits for Metropolia's permission, so the Degree page's second tab shows, with a made-up student, what the real
    record would look like: now, next (signups that need the student), passed by semester with grades, teachers and parts, and what is left by module.
+9. **The registration advisor:** after looking through Metropolia's pages and my own OMA, the clearest place for AI to do the
+   core work: choosing next semester's courses before the signup closes. The study plan lists courses, but not all are offered,
+   and the choice is left to the student. The code checks every course against the rules OMA checks; the model chooses and
+   explains; the code checks the choice. On the OMA mock until Metropolia allows reading OMA.
 
 ## Decisions and why
 
@@ -44,6 +48,9 @@ I was already working on a larger personal project with a study and planning par
   The repository contains none of Metropolia's text.
 - **Calendar links rather than the Moodle token.** Every student can create a calendar link; a token depends on Moodle settings. The token code stays in the app as an optional extension.
 - **Encrypted links.** The links work like passwords, so they are encrypted at rest and the pages show only their site and last characters.
+- **The advisor advises, the code decides what is possible.** The rules (signup window, prerequisites, seats, clashes, language,
+  credit room) are code, because they must be exact; the model only chooses among the possible courses and explains why.
+  Its answer is checked again, and a wrong one falls back to a plain-rules choice. It never registers: the student does, in OMA.
 - **The demo in its own database.** A switch shows a made-up semester, so the app can be tried without any accounts, and demo data can never mix with real data.
 
 ## Problems found and how they were solved
@@ -77,6 +84,9 @@ I was already working on a larger personal project with a study and planning par
   tool for each. The same round found that "Summarise my week" used no tool and made up rooms, that "What should I learn
   next in my roadmap?" started building a new roadmap, and that a day named in a question could be looked up wrong. Now
   several tools can run for one question, an action runs only when it was asked for, and named days are worked out by code.
+- **The advisor's first runs:** the model left 7 of 20 credits unused while the module missing the most went short, and once
+  called a course still running "completed". The check now fills the room with the next best course that fits (and marks it
+  "added by the check"), course codes in a reason become names, and a running course is said to be finishing this semester.
 - **A keyword match on one common word counted as an answer:** "How do I apply for a resit?" matched pages about *applying*.
   A keyword-only match is now not enough when half or more of the question's words appear nowhere in the sources.
 
@@ -93,10 +103,10 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 - **HyDE:** the model writes a short imagined guide passage for the question, and that passage is searched by meaning. It closed part of the gap between a student's words and the guide's words.
 - **On the demo pages** (the same 28 questions, rewritten to point at the 22 demo pages): keyword 27, semantic 28, hybrid 28, + HyDE 28. A small, clean set is much easier than the real site, so these numbers say the pipeline works, not that it is better.
-- **The assistant:** a test set of 32 questions (`flask --app demo ai-eval`) runs through the whole assistant: your data,
+- **The assistant:** a test set of 34 questions (`flask --app demo ai-eval`) runs through the whole assistant: your data,
   actions, school services, and questions the sources do not cover. The first runs found seven faults (see above); after
-  the fixes, 24 of 24; with tools for every page of the app and 8 more questions, 32 of 32 in every run since, with a median
-  of about 2.5 s an answer.
+  the fixes, 24 of 24; with tools for every page of the app and 8 more questions, 32 of 32; with the advisor's questions, 34 of 34 in every run since, with a
+  median of about 3 s an answer.
 - **Change checks:** checking the sources for changes takes about a second when nothing changed (the sitemap says which pages changed), against about ten minutes for a full read.
 
 ## Tried and dropped
@@ -106,7 +116,7 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 ## Testing
 
-- 91 automated tests (pytest) cover:
+- 96 automated tests (pytest) cover:
   - parsing the calendars, the Moodle sync and the duplicate checks;
   - the date checks on AI plans (with a fake model);
   - the roadmap assembly;

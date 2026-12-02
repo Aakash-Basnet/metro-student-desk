@@ -62,6 +62,10 @@ TOOLS = [
                                              'reading OMA (passed courses and grades, running, signups, what is left).',
         'parameters': {'type': 'object', 'properties': {'focus': {'type': 'string', 'description': '"signups", "now" or "grades", optional'}}}}},
     {'type': 'function', 'function': {
+        'name': 'registration_advice', 'description': 'Which courses to sign up for next semester: the registration advisor (each '
+                                                      'course checked against the rules, chosen with a reason). On the OMA mock.',
+        'parameters': {'type': 'object', 'properties': {}}}},
+    {'type': 'function', 'function': {
         'name': 'mark_assignment_done', 'description': 'Mark an open assignment as handed in.',
         'parameters': {'type': 'object', 'properties': {'assignment': {'type': 'string', 'description': 'its id or words of its title'}},
                        'required': ['assignment']}}},
@@ -341,6 +345,9 @@ def run_tool(name, args, sources=None):
                 'signups': [{'course': c['name'], 'status': c['label'], 'signup_until': c['offer']['signup_to']}
                             for c in r['next']['waiting']],
                 'passed_by_semester': [{'semester': t['label'], 'credits': t['credits'], 'grade': t['grade']} for t in r['terms']]}
+    if name == 'registration_advice':
+        from . import advisor
+        return advisor.latest() or advisor.advise(use_ai=llm.ready())
     if name == 'course_content':
         c = _course(args.get('course'))
         if not c:
@@ -603,6 +610,11 @@ def _data_first(text):
         return 'look_ahead', {'which': 'next'}
     if re.search(r'\b(heaviest|busiest|fullest|hardest)\b', low) and re.search(r'\bweeks?\b', low):
         return 'look_ahead', {}
+    if (re.search(r'\b(sign up|signup|register|enrol\w*|take|choose|pick)\b', low)
+            and re.search(r'\b(next (semester|term|spring|autumn)|courses?)\b', low)
+            and re.search(r'\b(what|which|should|advice|advise|recommend)\b', low)
+            and not re.search(r'\b(exchange|erasmus|academic year|union)\b', low)):
+        return 'registration_advice', {}
     if re.search(r'\boma\b|study record|my grades?|grade average|average grade|which courses did i pass|what have i passed|signups?\b', low):
         return 'oma_record', {}
     if re.search(r'\b(sync|synced|syncing|connected|last update[d]?|is the (ai|model) (running|on))\b', low):

@@ -685,3 +685,23 @@ a.w3-row:hover { text-decoration: none; color: var(--link); }
 .om-mod li { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
 .om-mod li small { color: var(--muted); white-space: nowrap; }
 @media (max-width: 1180px) { .om-list { grid-template-columns: 1fr; } .om-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- the registration advisor (Degree, From OMA) ---- */
+.adv { margin-bottom: 14px; }
+.adv-sum { margin: 0 0 12px; font-size: 14px; }
+.adv-sum .muted { display: block; margin-top: 4px; }
+.adv-picks { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; counter-reset: adv; }
+.adv-picks > li { counter-increment: adv; display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 12px 14px 12px 46px; position: relative;
+  background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--c-study); border-radius: 10px; }
+.adv-picks > li::before { content: counter(adv); position: absolute; left: 12px; top: 12px; width: 22px; height: 22px; border-radius: 6px;
+  display: grid; place-items: center; font-size: 12px; font-weight: 800; background: var(--c-study-bg); color: var(--c-study); }
+.adv-main p { margin: 4px 0 6px; font-size: 13.5px; }
+.adv-checks { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+.adv-checks li { display: inline-flex; align-items: center; gap: 4px; }
+.adv-checks .ic { width: 13px; height: 13px; color: var(--c-learn); }
+.adv-when { text-align: right; font-size: 12px; color: var(--c-due); white-space: nowrap; }
+.adv-when b { font-size: 13.5px; }
+.adv-more { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0 8px; }
+.adv-more h4 { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.adv-more ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
+@media (max-width: 1180px) { .adv-more { grid-template-columns: 1fr; } }

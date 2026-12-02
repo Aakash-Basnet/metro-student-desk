@@ -46,6 +46,8 @@
   {% if r.closing %}<p class="om-closing">{{ icon('bell', 'sm') }} Next signup closes {{ r.closing.offer.signup_to }}: <b>{{ r.closing.name }}</b></p>{% endif %}
 </section>
 
+{% include '_advisor.html' %}
+
 <nav class="om-jump">
   {% for id, label in [('om-now', 'Now'), ('om-next', 'Next'), ('om-passed', 'Passed'), ('om-take', 'To take')] %}<a href="#{{ id }}">{{ label }}</a>{% endfor %}
   <span class="om-legend">
