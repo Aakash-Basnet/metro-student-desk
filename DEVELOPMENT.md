@@ -19,6 +19,8 @@ I was already working on a larger personal project with a study and planning par
 5. **Metro Helpdesk:** hybrid retrieval-augmented generation over the public student-service pages, with an evaluation set.
 6. **The interface:** grouped navigation, one colour per kind of information, light and dark themes, the assistant in the bottom-right corner.
 7. **The rest:** importing a degree programme, your own exams and events, a course's week, quick notes, timed reminders and notifications, a demo-data switch, and change-only re-reading of the Helpdesk sources.
+8. **An OMA record mock:** reading OMA waits for Metropolia's permission, so this page shows, with a made-up student, what the real
+   record would look like: now, next (signups that need the student), passed by semester with grades, teachers and parts, and what is left by module.
 
 ## Decisions and why
 
@@ -35,6 +37,11 @@ I was already working on a larger personal project with a study and planning par
   - OMA has no export, so it is not read until Metropolia answers whether that is allowed.
   - The curricula site answers automated readers with a browser check, so it is left out rather than worked around.
   - Public pages are read slowly and follow robots.txt.
+- **Nothing that needs permission runs until Metropolia allows it.** I asked Metropolia (IT helpdesk and communications) about
+  reading its pages and OMA. Both requests were received (the helpdesk ticket is open, and communications forwarded it to the
+  web communications team) but not answered before submitting, so the crawler and the Moodle token are switched off and the
+  Helpdesk answers from 22 demo pages written for the app. The crawler stays in the code; one setting turns it on once allowed.
+  The repository contains none of Metropolia's text.
 - **Calendar links rather than the Moodle token.** Every student can create a calendar link; a token depends on Moodle settings. The token code stays in the app as an optional extension.
 - **Encrypted links.** The links work like passwords, so they are encrypted at rest and the pages show only their site and last characters.
 - **The demo in its own database.** A switch shows a made-up semester, so the app can be tried without any accounts, and demo data can never mix with real data.
@@ -51,10 +58,19 @@ I was already working on a larger personal project with a study and planning par
 - **Library pages vanished from the index:** their content sits inside an element whose class looked like page chrome. The cleaning rule was fixed.
 - **Every page was slow when the model was off:** each request asked Ollama for its status and waited two seconds. The status is now cached briefly and skipped when the AI is switched off.
 - **Two notes replaced each other in the search index:** they shared one address. Each note is now its own document.
+- **The small model picked the wrong tool for data questions.** I asked it a batch of real questions on the demo: "When is my
+  next exam?" went to the guide pages instead of the timetable, a guessed course name ("Database Systems") found no
+  assignments, "How many credits do I still need?" got the sum wrong, and "week 3 of Databases" was missed because the
+  search merges weeks into one passage. Clear data questions now go to their own tool first, chosen by the code (exams,
+  credits, a course's week, an assignment's details), courses and assignments are matched by their words, and the numbers in
+  the first line are written by the code. The Helpdesk questions were all answered right; out-of-scope ones ("resits",
+  parking, the rector) are refused instead of guessed.
+- **A keyword match on one common word counted as an answer:** "How do I apply for a resit?" matched pages about *applying*.
+  A keyword-only match is now not enough when half or more of the question's words appear nowhere in the sources.
 
 ## What was measured
 
-The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how often the right page is among the first three results; MRR rewards finding it first.
+The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how often the right page is among the first three results; MRR rewards finding it first. These numbers were measured during development on about 260 real Metropolia pages, before the crawler was switched off:
 
 | Method | Recall@3 | MRR |
 | --- | --- | --- |
@@ -64,6 +80,7 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 | Hybrid + HyDE (used) | 26 / 28 | 0.868 |
 
 - **HyDE:** the model writes a short imagined guide passage for the question, and that passage is searched by meaning. It closed part of the gap between a student's words and the guide's words.
+- **On the demo pages** (the same 28 questions, rewritten to point at the 22 demo pages): keyword 27, semantic 28, hybrid 27, + HyDE 28. A small, clean set is much easier than the real site, so these numbers say the pipeline works, not that it is better.
 - **Change checks:** checking the sources for changes takes about a second when nothing changed (the sitemap says which pages changed), against about ten minutes for a full read.
 
 ## Tried and dropped
@@ -73,17 +90,17 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 ## Testing
 
-- 72 automated tests (pytest) cover:
+- 83 automated tests (pytest) cover:
   - parsing the calendars, the Moodle sync and the duplicate checks;
   - the date checks on AI plans (with a fake model);
   - the roadmap assembly;
-  - the Helpdesk pipeline (cleaning, chunking, fusion, citation checks, crawl rules against a fake site);
+  - the Helpdesk pipeline (cleaning, chunking, fusion, citation checks, crawl rules against a fake site, the crawler and the Moodle token staying off until allowed, the demo pages);
   - the assistant's tools;
   - the pages.
 - Every page was also checked by hand in both themes, with the real model running and without it.
 
 ## Still open
 
-- OMA, depending on Metropolia's answer.
-- More Helpdesk sources once allowed (the main website, Finnish pages, earlier theses).
+- OMA, depending on Metropolia's answer. The OMA record page already shows, with made-up data, what it would give.
+- Metropolia's own pages for the Helpdesk once allowed (the Student's Guide, library, IT wiki; later the main website, Finnish pages, earlier theses), and the Moodle token.
 - Feedback from other students.
