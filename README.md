@@ -2,9 +2,9 @@
 
 A small Flask app that puts a Metropolia student's timetable, Moodle assignments and deadlines in one place. A local AI model plans the work, writes the reminders, says what to study today, and turns a course into a study roadmap.
 
-![A one-minute tour of Metro Study Desk: Today, the assistant, a roadmap tree, Metro Helpdesk and the OMA record mock](screenshots/tour.gif)
+![A tour of every page of Metro Study Desk](screenshots/tour.gif)
 
-*A one-minute tour on the demo data (the request to use Metropolia's own resources is still pending, so a made-up semester stands in), recorded from the real app with the real local AI: Today, the assistant answering with cards and acting (a reminder at a time), a school-service question with sources (demo pages), a roadmap's tree, and Metro Helpdesk with its diagram.*
+*A tour of every page on the demo data (a made-up semester for privacy; the school pages and OMA are mocks while the request to Metropolia is pending), recorded from the real app with the real local AI: Today, Look ahead, Assignments, Classes, Courses, Roadmaps, Degree, the OMA record mock, Metro Helpdesk with its diagram, the assistant answering and acting, and Settings.*
 
 Developed locally as a prototype; the repository starts at the first complete version. How it was built, the decisions and the problems solved are in [DEVELOPMENT.md](DEVELOPMENT.md); the full documentation is in [Metro_Study_Desk_Documentation.docx](Metro_Study_Desk_Documentation.docx).
 
@@ -128,9 +128,18 @@ Every kind of thing has one colour, used the same way on every page (its sidebar
 
 ## Screenshots
 
-The screenshots use the demo data (the **Demo data** switch at the top right), which has its own database. The courses,
-lessons and assignments are made up. The plans, reminders, the roadmap and the assistant's answers were really produced by the
-local model.
+The screenshots and the tour use the demo data (the **Demo data** switch at the top right), which has its own database. Two
+different reasons are behind the made-up data:
+
+| What you see | The real version reads | Why the screenshots show made-up data |
+| --- | --- | --- |
+| Timetable, classes, exams | Lukkarikone (its iCal export) | **Privacy.** It works with real data today; my own timetable does not belong in a public repo. |
+| Deadlines, assignments | Moodle (its calendar export) | **Privacy,** as above. |
+| Metro Helpdesk answers | Metropolia's public pages | **Permission pending.** 22 demo pages written for the app stand in. |
+| OMA record | OMA (credits, the study plan, enrolments) | **Permission pending.** A mock with a made-up student. |
+| Handed-in status, a course's weeks | the Moodle token | **Permission pending.** The demo shows what it would add. |
+
+The plans, reminders, the roadmap and the assistant's answers in the demo were really produced by the local model.
 
 **Today**, in the light theme (the default) and the dark one:
 

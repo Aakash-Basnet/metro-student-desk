@@ -75,7 +75,7 @@
       </div>
     </header>
     {% if is_demo %}
-      <div class="demo-banner">{{ icon('alert', 'sm') }}<span class="grow"><b>Demo data is on.</b> A made-up semester; your own data is hidden, not deleted, and nothing is synced.</span>
+      <div class="demo-banner">{{ icon('alert', 'sm') }}<span class="grow"><b>Demo data is on.</b> A made-up semester in place of your own Lukkarikone and Moodle data (hidden, not deleted). The school&rsquo;s pages and OMA are mocks until Metropolia allows reading them.</span>
         {% if not demo_fixed %}<form method="post" action="{{ url_for('main.demo_toggle') }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="small">Show my data</button></form>{% endif %}</div>
     {% endif %}
     {% with msgs = get_flashed_messages() %}
