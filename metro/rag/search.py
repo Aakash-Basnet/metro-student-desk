@@ -122,6 +122,15 @@ def chunks_by_id(ids):
     return {r['id']: dict(r) for r in rows}
 
 
+def unknown(q):
+    """The question's words that appear nowhere in the index ("resit" when no page mentions resits)."""
+    out = []
+    for t in terms(q):
+        if not query('SELECT 1 FROM kb_fts WHERE kb_fts MATCH ? LIMIT 1', ['"' + t.replace('"', '') + '"']):
+            out.append(t)
+    return out
+
+
 def coverage(q, chunk):
     ts = terms(q)
     if not ts:
@@ -225,11 +234,15 @@ def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
             break
     best_cos = max((x[1] for x in vec), default=None)
     cover = coverage(q, picked[0]) if picked else 0.0
-    # Is there enough evidence? Signals, not probabilities: a strong vector match, or the keywords cover the question.
-    enough = bool(picked) and ((best_cos is not None and best_cos >= MIN_COSINE) or (bool(kw) and cover >= MIN_COVERAGE))
+    # Is there enough evidence? Signals, not probabilities: a strong vector match, or the keywords cover the question and
+    # most of its words are in the sources at all (a question about "resits" is not answered with a page about "applying").
+    ts = terms(q)
+    missing = unknown(q) if kw and ts else []
+    kw_ok = bool(kw) and cover >= MIN_COVERAGE and len(missing) / max(1, len(ts)) < 0.5
+    enough = bool(picked) and ((best_cos is not None and best_cos >= MIN_COSINE) or kw_ok)
     return {'chunks': picked, 'mode': used, 'enough': enough,
             'signals': {'keyword_hits': len(kw), 'vector_hits': len(vec), 'best_cosine': round(best_cos, 3) if best_cos else None,
-                        'coverage': round(cover, 2)}}
+                        'coverage': round(cover, 2), 'unknown_words': missing}}
 
 
 def ranked_documents(q, mode, k=3):

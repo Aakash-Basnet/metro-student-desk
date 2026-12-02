@@ -1,8 +1,8 @@
 """THE ASSISTANT: the same local model, answering from the app's own data through tools (it never guesses a deadline).
 
 Tools: the deadlines, the assignments of a course, mark one handed in, today's or a day's classes, what to study today,
-the reminders, add a reminder, and search_knowledge: the hybrid RAG search over Metropolia's student pages and the student's
-own courses, assignments and roadmaps (metro/rag). Its passages carry ids (S1, S2, ...); the answer cites them and the code
+the reminders, add a reminder, and search_knowledge: the hybrid RAG search over the student-service pages (the demo pages until
+Metropolia allows reading its own) and the student's own courses, assignments and roadmaps (metro/rag). Its passages carry ids (S1, S2, ...); the answer cites them and the code
 keeps only the ids it really gave, with links from the stored metadata.
 """
 import json
@@ -20,6 +20,22 @@ TOOLS = [
     {'type': 'function', 'function': {
         'name': 'assignments', 'description': 'All assignments of one course, open and handed in.',
         'parameters': {'type': 'object', 'properties': {'course': {'type': 'string', 'description': 'course name or code'}},
+                       'required': ['course']}}},
+    {'type': 'function', 'function': {
+        'name': 'assignment_details', 'description': 'One assignment found by words of its title: what it asks (its description), '
+                                                     'its course, deadline and status.',
+        'parameters': {'type': 'object', 'properties': {'title': {'type': 'string', 'description': 'words of its title'}},
+                       'required': ['title']}}},
+    {'type': 'function', 'function': {
+        'name': 'exams', 'description': 'The coming exams: from the timetable and the assignments called an exam, with the days left.',
+        'parameters': {'type': 'object', 'properties': {}}}},
+    {'type': 'function', 'function': {
+        'name': 'credits', 'description': 'The degree in numbers: credits passed, running now, the target, and how many are still needed.',
+        'parameters': {'type': 'object', 'properties': {}}}},
+    {'type': 'function', 'function': {
+        'name': 'course_content', 'description': "A course's Moodle sections (its weeks) and what is in each; one week if given.",
+        'parameters': {'type': 'object', 'properties': {'course': {'type': 'string', 'description': 'course name or code'},
+                                                        'week': {'type': 'integer', 'description': 'a week number, if asked'}},
                        'required': ['course']}}},
     {'type': 'function', 'function': {
         'name': 'mark_assignment_done', 'description': 'Mark an open assignment as handed in.',
@@ -78,12 +94,43 @@ TOOLS = [
             'required': ['course']}}},
     {'type': 'function', 'function': {
         'name': 'search_knowledge',
-        'description': "Search Metropolia's student pages (Student's Guide, library, IT services) and the student's own course "
+        'description': "Search the student-service pages (student guide, library, IT services) and the student's own course "
                        'pages, assignment texts, plans and roadmaps. Use it for rules, services, how-to questions, and what a '
                        'course or an assignment contains.',
         'parameters': {'type': 'object', 'properties': {'query': {'type': 'string', 'description': 'what to look for, in a few words'}},
                        'required': ['query']}}},
 ]
+
+
+def _words(text):
+    return [w for w in re.findall(r'[a-z0-9]+', str(text or '').lower()) if len(w) > 2 and w not in
+            ('the', 'and', 'for', 'assignment', 'course', 'what', 'does', 'ask', 'about', 'week')]
+
+
+def _course(key):
+    """The course a name or code points to: the whole text first, then the most words in common (a stem of 5 letters)."""
+    from .. import notes
+    c = notes.find_course(key)
+    if c or not key:
+        return c
+    want = {w[:5] for w in _words(key)}
+    best, score = None, 0
+    for r in query("SELECT * FROM courses ORDER BY status = 'passed'"):
+        n = len(want & {w[:5] for w in _words(f"{r['name']} {r['code']}")})
+        if n > score:
+            best, score = r, n
+    return best
+
+
+def _assignment(key):
+    """The assignment that shares the most title words with the text (open ones first), or None."""
+    want = {w[:5] for w in _words(key)}
+    best, score = None, 0
+    for a in query("SELECT * FROM assignments ORDER BY status != 'open', due"):
+        n = len(want & {w[:5] for w in _words(a['title'])})
+        if n > score:
+            best, score = a, n
+    return best
 
 
 def _when(iso):
@@ -112,8 +159,9 @@ def _day(s):
 
 def search_knowledge(text, sources):
     """The RAG search as a tool. New passages get the next ids (S1, S2, ...) in `sources`, kept for the whole turn."""
-    from ..rag import answer as rag_answer, mydata, search
+    from ..rag import answer as rag_answer, demo_pages, mydata, search
     try:
+        demo_pages.ensure()
         mydata.refresh()
     except Exception:  # noqa: BLE001 - search the last index
         pass
@@ -178,9 +226,41 @@ def run_tool(name, args, sources=None):
         return [{'id': a['id'], 'title': a['title'], 'course': a['course_name'] or a['course_code'], 'due': _when(a['due']),
                  'days_left': clock.days_left(a['due'])} for a in rows]
     if name == 'assignments':
-        q = f"%{(args.get('course') or '').strip()}%"
-        rows = query('SELECT * FROM assignments WHERE course_name LIKE ? OR course_code LIKE ? ORDER BY due', (q, q))
-        return [{'id': a['id'], 'title': a['title'], 'due': _when(a['due']), 'status': a['status']} for a in rows]
+        c = _course(args.get('course'))
+        rows = query('SELECT * FROM assignments WHERE course_code = ? ORDER BY due', (c['code'],)) if c else []
+        return [{'id': a['id'], 'title': a['title'], 'due': _when(a['due']), 'status': a['status'],
+                 'description': (a['description'] or '')[:400]} for a in rows]
+    if name == 'assignment_details':
+        a = _assignment(args.get('title'))
+        if not a:
+            return {'found': False, 'say': 'No assignment matches those words: ask which one.'}
+        return {'found': True, 'id': a['id'], 'title': a['title'], 'course': a['course_name'] or a['course_code'],
+                'due': _when(a['due']), 'status': 'handed in' if a['status'] == 'submitted' else 'open',
+                'asks': (a['description'] or '').strip()[:1500] or 'No description was given on Moodle.'}
+    if name == 'exams':
+        from .. import planner
+        return [{'title': e['title'], 'course': (e['code'] or '').split('-')[0], 'when': _when(e['at']), 'place': e['place'],
+                 'days_left': e['days_left']} for e in planner.exams()]
+    if name == 'credits':
+        from .. import planner
+        d = planner.degree()
+        return {'passed': d['passed'], 'running': d['running'], 'target': d['target'],
+                'still_needed': max(0.0, d['target'] - d['passed']),
+                'still_needed_after_running': max(0.0, d['target'] - d['passed'] - d['running'])}
+    if name == 'course_content':
+        c = _course(args.get('course'))
+        if not c:
+            return {'found': False, 'say': 'No course matches that name: ask which course.'}
+        rows = query('SELECT section, name, kind FROM course_items WHERE course_code = ? ORDER BY position', (c['code'],))
+        sections = {}
+        for r in rows:
+            sections.setdefault(r['section'] or 'General', []).append(r['name'])
+        week = args.get('week')
+        if week:
+            sections = {k: v for k, v in sections.items() if re.match(rf'\s*week\s*{int(week)}\b', k, re.I)}
+        return {'found': bool(sections), 'course': c['name'] or c['code'], 'code': c['code'],
+                'sections': [{'section': k, 'items': v} for k, v in sections.items()],
+                'say': '' if sections else 'That week is not on the course page.'}
     if name == 'mark_assignment_done':
         key = str(args.get('assignment') or '').strip()
         rows = query("SELECT * FROM assignments WHERE status = 'open' AND (CAST(id AS TEXT) = ? OR title LIKE ?)", (key, f'%{key}%'))
@@ -368,6 +448,23 @@ def _course_in(text):
     return None
 
 
+def _data_first(text):
+    """A question that clearly asks for the student's own data: the code runs that tool first, so the model cannot answer it
+    from the guide pages instead (measured: "When is my next exam?" went to the knowledge search)."""
+    if re.search(r'\b(next|upcoming|coming|when is|when\'s|when are|my)\b.*\b(exams?|midterms?|tentti)\b|\bexams?\b.*\b(when|coming|left)\b',
+                 text, re.I) and not re.search(r'\b(stress|anxious|worried|talk to|who can)\b', text, re.I):
+        return 'exams', {}
+    if re.search(r'\b(credits?|ects|cr)\b', text, re.I) and re.search(r'\b(how many|still|left|need|missing|passed|done|have)\b', text, re.I):
+        return 'credits', {}
+    m = re.search(r'\bweek\s*(\d+)\b', text, re.I)
+    course = _course_in(text)
+    if m and course:
+        return 'course_content', {'course': course, 'week': int(m.group(1))}
+    if re.search(r'\b(what does|what do|what is|instructions|requirements)\b.*\bassignment\b.*\b(ask|want|require|need|about)?', text, re.I):
+        return 'assignment_details', {'title': text}
+    return None
+
+
 def _forced(text):
     """The tool the code runs when the model answered without one: the student's data, else the knowledge search."""
     if re.search(r'\bremind me\b', text, re.I) or SMALL_TALK.match(text):
@@ -409,9 +506,14 @@ def reply(user_text):
     nudged = False
     from flask import g
     g.user_text = user_text
+    first = _data_first(user_text)
     for _ in range(5):
-        msg = llm.chat(messages, TOOLS)
-        calls = msg.get('tool_calls') or []
+        if first:
+            msg, calls = {'content': ''}, [{'function': {'name': first[0], 'arguments': first[1]}}]
+            first = None
+        else:
+            msg = llm.chat(messages, TOOLS)
+            calls = msg.get('tool_calls') or []
         if not calls and not used and not wanted and _forced(user_text):
             name, args = _forced(user_text)
             calls = [{'function': {'name': name, 'arguments': args}}]
@@ -448,6 +550,9 @@ def reply(user_text):
         answer = ('I could not do that: nothing was changed. Name the reminder or step a little more exactly '
                   '(for example "mark the matrices reminder as done").')
     answer, cites = _sources_meta(answer, sources)
+    first_line = re.split(r'(?<=[.!?])\s|\n', answer.strip(), maxsplit=1)[0]
+    if re.search(r"\b(could not|couldn't|cannot|can't|unable to) (verify|find|confirm|determine)\b", first_line, re.I):
+        answer, cites = first_line, []
     cards = list(cards.values())
     if any(c.get('title') == 'Which one?' for c in cards):
         answer = 'More than one matches. Which one do you mean?'          # never the tool's own instruction text
@@ -465,8 +570,9 @@ def reply(user_text):
 
 def reply_without_ai(user_text):
     """The AI is off: the knowledge search still answers, with the passages themselves (rules, no model)."""
-    from ..rag import answer as rag_answer, mydata
+    from ..rag import answer as rag_answer, demo_pages, mydata
     try:
+        demo_pages.ensure()
         mydata.refresh()
     except Exception:  # noqa: BLE001
         pass

@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+{% block title %}{{ page[3] if page else 'Demo page' }}{% endblock %}
+{% block heading %}{{ page[3] if page else 'No such demo page' }}{% endblock %}
+{% block intro %}<p>{{ source_name if page else '' }}</p>{% endblock %}
+{% block body %}
+<section class="card cat-info" style="max-width:760px">
+  <p class="hint"><span class="tag soon">demo page</span> {{ note }}</p>
+  {% if page %}
+    {% for heading, paras in page[4] %}
+      <h2 style="margin-top:16px">{{ heading }}</h2>
+      {% for p in paras %}<p style="margin-top:8px">{{ p }}</p>{% endfor %}
+    {% endfor %}
+  {% endif %}
+  <p style="margin-top:18px"><a href="{{ url_for('main.knowledge') }}">{{ icon('search', 'sm') }} Back to Metro Helpdesk</a></p>
+</section>
+{% endblock %}

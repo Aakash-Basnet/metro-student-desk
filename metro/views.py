@@ -292,6 +292,13 @@ def degree():
                            prog_files=programme.files_here())
 
 
+@bp.get('/oma')
+def study_record():
+    """A mock of the OMA study record: what Metro could show once Metropolia allows reading OMA (made-up data)."""
+    from . import oma_demo
+    return render_template('study_record.html', r=oma_demo.view())
+
+
 @bp.post('/degree/course')
 def degree_course():
     f = request.form
@@ -479,15 +486,24 @@ def assistant_ask():
 @bp.get('/helpdesk')
 @bp.get('/knowledge')
 def knowledge():
-    from .rag import chunking, embeddings, evaluate, index, ingest, search, sources
+    from .rag import chunking, demo_pages, embeddings, evaluate, index, ingest, search, sources
+    try:
+        demo_pages.ensure()   # the demo pages are always there while Metropolia's own are off
+    except Exception:  # noqa: BLE001 - the page still shows
+        pass
     stats = index.stats()
+    real = sources.real_on()
+    shown = sources.shown()
+    # pages of sources not in use now (the real Metropolia pages, read before the crawler was turned off): shown, with Remove
+    keep = {s['key'] for s in shown} | {'my-data'}
+    leftover = sum(v['docs'] for k, v in stats.items() if k not in keep)
     return render_template(
-        'knowledge.html', stats=stats, sources=sources.SOURCES, skipped=sources.SKIPPED, names=sources.NAMES,
+        'knowledge.html', stats=stats, sources=shown, skipped=sources.SKIPPED, names=sources.NAMES, real=real, leftover=leftover,
         progress=ingest.progress_state(), ev=evaluate.last(), checked=setting('kb_checked') or {},
         note_courses=[c for c in courses.all_courses() if c['status'] != 'passed'],
-        next_checks={s['key']: ingest.next_check(s['key']) for s in sources.SOURCES}, kb_auto=setting('kb_auto', True), embed_ok=embeddings.available(), embed_model=embeddings.model(),
+        next_checks={s['key']: ingest.next_check(s['key']) for s in shown}, kb_auto=setting('kb_auto', True), embed_ok=embeddings.available(), embed_model=embeddings.model(),
         vector_engine=search.engine(), chunk_words=chunking.TARGET_WORDS, overlap_words=chunking.OVERLAP_WORDS, rrf_k=search.RRF_K,
-        logs={s['key']: last_sync(f"kb-{s['key']}") for s in sources.SOURCES},
+        logs={s['key']: last_sync(f"kb-{s['key']}") for s in shown},
         categories=query('SELECT source, category, COUNT(*) AS n FROM kb_documents GROUP BY source, category ORDER BY source, n DESC'),
     )
 
@@ -504,6 +520,8 @@ def api_ask():
         return jsonify({'error': 'The question is too long (1000 characters at most).'}), 400
     mode = body.get('mode') if body.get('mode') in ('hybrid', 'keyword', 'vector') else 'hybrid'
     try:
+        from .rag import demo_pages
+        demo_pages.ensure()
         mydata.refresh()
     except Exception:  # noqa: BLE001
         pass
@@ -515,6 +533,10 @@ def knowledge_crawl():
     from .rag import ingest
     keys = request.form.getlist('source') or None
     full = request.form.get('full') == '1'
+    from .rag.sources import real_on
+    if not real_on():
+        flash("Reading Metropolia's pages is off until Metropolia allows it. The demo pages are used instead.")
+        return redirect(url_for('main.knowledge'))
     if ingest.start(current_app._get_current_object(), keys, full=full):
         flash('Reading every page again in the background (slow on purpose: 1.5–10 s between pages).' if full else
               'Checking what changed: only new and changed pages are read.')
@@ -546,6 +568,37 @@ def knowledge_mydata():
     return redirect(url_for('main.knowledge'))
 
 
+@bp.post('/knowledge/demo')
+def knowledge_demo():
+    from .rag import demo_pages
+    t = demo_pages.load()
+    flash(f"Demo pages: {t.get('new', 0)} new, {t.get('changed', 0)} changed, {t.get('same', 0)} unchanged.")
+    return redirect(url_for('main.knowledge') + '#sources')
+
+
+@bp.post('/knowledge/forget')
+def knowledge_forget():
+    """Remove the pages of sources not in use now (the real Metropolia pages read before the crawler was turned off)."""
+    from .rag import index, sources
+    keep = {s['key'] for s in sources.shown()} | {'my-data'}
+    gone = 0
+    for r in query('SELECT url, source FROM kb_documents'):
+        if r['source'] not in keep:
+            index.delete(r['url'])
+            gone += 1
+    flash(f'{gone} pages removed.')
+    return redirect(url_for('main.knowledge') + '#sources')
+
+
+@bp.get('/helpdesk/demo/<source>/<slug>')
+def helpdesk_demo_page(source, slug):
+    from .rag import demo_pages
+    page = demo_pages.find(source, slug)
+    if not page:
+        return render_template('demo_page.html', page=None, note=demo_pages.NOTE), 404
+    return render_template('demo_page.html', page=page, source_name=demo_pages.NAMES[page[0]], note=demo_pages.NOTE)
+
+
 @bp.post('/knowledge/embed')
 def knowledge_embed():
     from .rag import embeddings, index
@@ -575,7 +628,7 @@ def assistant_clear():
 @bp.get('/settings')
 def settings():
     return render_template(
-        'settings.html', tt_links=timetable.saved(), cal_links=moodle.calendar_links(), has_token=bool(moodle.token()),
+        'settings.html', tt_links=timetable.saved(), cal_links=moodle.calendar_links(), has_token=bool(moodle.token()), token_allowed=moodle.token_allowed(),
         moodle_url=moodle.base_url(),
         logs={s: last_sync(s) for s in ('timetable', 'moodle', 'moodle-calendar', 'ai-tasks')},
         s={k: setting(k, d) for k, d in (('waking_hours', 16), ('target_credits', 240), ('timezone', clock.DEFAULT_TZ),

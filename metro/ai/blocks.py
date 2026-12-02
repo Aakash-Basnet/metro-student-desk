@@ -67,6 +67,26 @@ def build(name, args, result):
                 'groups': [g for g in ({'label': 'From your plans', 'cat': 'cat-study', 'items': steps},
                                        {'label': 'Your reminders', 'cat': 'cat-due', 'items': mine}) if g['items']]}
 
+    if name == 'exams' and isinstance(result, list):
+        items = [{'title': e['title'], 'sub': e['place'] or e['course'] or '', 'right': e['when'],
+                  'tag': filters.rel(e['days_left']), 'tag_cls': 'soon' if (e['days_left'] or 0) <= 7 else ''} for e in result]
+        return {'type': 'groups', 'title': 'Exams', 'icon': 'assignments', 'cat': 'cat-due', 'count': len(items),
+                'groups': [{'label': 'Coming', 'cat': 'cat-due', 'items': items}] if items else [], 'empty': 'No exams coming.'}
+
+    if name == 'credits' and isinstance(result, dict):
+        fmt = lambda n: f"{n:g} cr"  # noqa: E731
+        items = [{'title': 'Passed', 'right': fmt(result['passed'])}, {'title': 'Running now', 'right': fmt(result['running'])},
+                 {'title': 'Still needed', 'right': fmt(result['still_needed']), 'sub': f"{fmt(result['still_needed_after_running'])} after the running courses"},
+                 {'title': 'Degree', 'right': fmt(result['target'])}]
+        return {'type': 'groups', 'title': 'Credits', 'icon': 'degree', 'cat': 'cat-learn', 'count': 4, 'url': '/degree',
+                'groups': [{'label': 'Your degree', 'cat': 'cat-learn', 'items': items}], 'data': result}
+
+    if name == 'course_content' and isinstance(result, dict) and result.get('found'):
+        return {'type': 'groups', 'title': f"Course · {result['course']}", 'icon': 'book', 'cat': 'cat-learn',
+                'count': sum(len(x['items']) for x in result['sections']),
+                'groups': [{'label': x['section'], 'cat': 'cat-learn',
+                            'items': [{'title': i, 'url': f"/courses/{result['code']}"} for i in x['items']]} for x in result['sections']]}
+
     if name == 'mark_assignment_done' and isinstance(result, dict):
         if result.get('ok'):
             return {'type': 'confirm', 'ok': True, 'text': f"Marked as handed in: {result['marked']}"}
@@ -131,10 +151,22 @@ def code_lead(cards):
         if c['title'] == 'Classes':
             if not n:
                 return c.get('empty') or 'No classes.'
-            day = next(iter(groups), '').split(' · ')[0].lower()
-            return f"{n} {'class' if n == 1 else 'classes'} on {day}." if day else f'{n} classes.'
+            day = next(iter(groups), '').split(' · ')[0]
+            when = day.lower() if day in ('Today', 'Tomorrow') else f'on {day}'
+            return f"{n} {'class' if n == 1 else 'classes'} {when}." if day else f'{n} classes.'
         if c['title'] == 'What to study':
             return f"{n} {'thing' if n == 1 else 'things'} to study today." if n else 'Nothing planned for today.'
+        if c['title'] == 'Exams':
+            if not n:
+                return 'No exams coming.'
+            e = c['groups'][0]['items'][0]
+            return f"Your next exam: {e['title']}, {e['right']} ({e['tag']})." + (f' {n - 1} more after it.' if n > 1 else '')
+        if c['title'] == 'Credits':
+            d = c['data']
+            return (f"You have {d['passed']:g} of {d['target']:g} credits; {d['still_needed']:g} still needed "
+                    f"({d['still_needed_after_running']:g} after the {d['running']:g} running now).")
+        if c['title'].startswith('Course · '):
+            return f"{c['title'][9:]}: {', '.join(g['label'] for g in c['groups'])}."
         if c['title'] == 'Reminders and steps':
             return f"{n} {'reminder or step' if n == 1 else 'reminders and steps'}." if n else 'Nothing for that day.'
     return None

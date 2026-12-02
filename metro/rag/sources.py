@@ -1,7 +1,11 @@
 """The curated sources: Metropolia's public student-service pages (no crawl of the whole website).
 
 Each source: a start page, the path its pages must stay under, the paths to skip, and how many pages to read at most.
+
+OFF BY DEFAULT: reading these pages waits for Metropolia's permission (asked from its communications). Until then Metro Helpdesk
+uses the demo pages (demo_pages.py). The crawler stays in the code; METRO_REAL_SOURCES=1 turns it on once reading is allowed.
 """
+import os
 
 USER_AGENT = 'MetroStudyDesk/0.1 (a student project; reads public pages slowly)'
 DELAY_SECONDS = 1.5          # between two requests to the same site
@@ -43,4 +47,22 @@ SKIPPED = [
 ]
 
 BY_KEY = {s['key']: s for s in SOURCES}
-NAMES = {**{s['key']: s['name'] for s in SOURCES}, 'my-data': 'Your study data'}
+
+
+def real_on():
+    """True only when the real Metropolia pages may be read (METRO_REAL_SOURCES=1)."""
+    return os.environ.get('METRO_REAL_SOURCES') == '1'
+
+
+def shown():
+    """The sources the Helpdesk works with now: the real ones when allowed, else the demo pages."""
+    from . import demo_pages
+    return SOURCES if real_on() else demo_pages.SOURCES
+
+
+def _names():
+    from . import demo_pages
+    return {**{s['key']: s['name'] for s in SOURCES}, **demo_pages.NAMES, 'my-data': 'Your study data'}
+
+
+NAMES = _names()

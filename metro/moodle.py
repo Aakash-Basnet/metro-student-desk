@@ -46,7 +46,15 @@ def ws(token, fn, **params):
 
 # ------------------------------------------------------------------ the token
 
+def token_allowed():
+    """The token waits for Metropolia's OK (METRO_MOODLE_TOKEN=1); until then the demo shows what it adds."""
+    import os
+    return os.environ.get('METRO_MOODLE_TOKEN') == '1'
+
+
 def save_token(token):
+    if not token_allowed():
+        raise MoodleError('The Moodle token is off until Metropolia allows it. The demo shows what it adds.')
     t = (token or '').strip()
     if not re.fullmatch(r'[A-Za-z0-9]{16,128}', t):
         raise MoodleError('That is not a Moodle token.')
@@ -55,7 +63,7 @@ def save_token(token):
 
 
 def token():
-    return decrypt(setting('moodle_token', ''))
+    return decrypt(setting('moodle_token', '')) if token_allowed() else ''
 
 
 def forget_token():

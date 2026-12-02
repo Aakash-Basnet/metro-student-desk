@@ -1,0 +1,89 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+{% block title %}OMA record{% endblock %}
+{% block heading %}OMA record{% endblock %}
+{% block intro %}<p>Your studies the way OMA keeps them: what runs now, what comes next, what you passed and what is left.</p>{% endblock %}
+{% block body %}
+
+{% macro course(c) %}
+  <article class="omc st-{{ c.cat }}">
+    <div class="omc-main">
+      <h4>{{ c.name }}</h4>
+      <p class="omc-meta"><span class="code">{{ c.code }}</span> · {{ c.credits }} cr · ≈ {{ c.hours }} h · {{ c.module }}</p>
+      {% if c.teacher %}<p class="omc-line">{{ icon('user', 'sm') }} {{ c.teacher }}{% if c.date %} · graded {{ c.date }}{% endif %}</p>{% endif %}
+      {% if c.offer %}
+        <p class="omc-line">{{ icon('calendar', 'sm') }} {{ c.offer.start }} – {{ c.offer.end }} · {{ c.offer.language }}{% if c.offer.language == 'Finnish' %} only{% endif %}{% if c.offer.seats %} · {{ c.offer.seats }} seats{% endif %}</p>
+        {% if c.offer.signup_to %}<p class="omc-line soon">{{ icon('clock', 'sm') }} Signup until {{ c.offer.signup_to }} (in {{ c.offer.closes_in }} days)</p>{% endif %}
+      {% endif %}
+      {% if c.parts %}
+        <table class="omc-parts"><thead><tr><th>Part</th><th class="num">cr</th><th>Teacher</th><th>Date</th><th class="num">Grade</th></tr></thead><tbody>
+          {% for p in c.parts %}<tr><td>{{ p.name }}</td><td class="num">{{ p.credits }}</td><td>{{ p.teacher }}</td><td>{{ p.date or '–' }}</td><td class="num"><b>{{ p.grade or '–' }}</b></td></tr>{% endfor %}
+        </tbody></table>
+      {% endif %}
+    </div>
+    <div class="omc-score">{% if c.grade %}<b>{{ c.grade }}</b><small>grade</small>{% else %}<span>{{ c.label }}</span>{% endif %}</div>
+  </article>
+{% endmacro %}
+
+<div class="callout cat-exam om-note">
+  {{ icon('lock') }}
+  <div><strong>A mock: this is what Metro could show from OMA once Metropolia allows it.</strong>
+    OMA has no export, and the request to read it is still waiting for Metropolia's answer. Everything below is made up:
+    the student, the teachers and the grades.</div>
+</div>
+
+<section class="card om-hero cat-learn">
+  <div class="om-who"><span class="eyebrow">Study record</span><h2>{{ r.student }}</h2><p class="muted">{{ r.programme }}</p></div>
+  <div class="om-stats">
+    <div><b>{{ r.grade or '–' }}</b><small>grade</small></div>
+    <div><b>{{ r.credits }}<small> / {{ r.target }}</small></b><small>credits passed</small></div>
+    <div><b>{{ r.now.credits }}</b><small>cr in {{ r.now.label }} · ≈ {{ r.hours_now }} h</small></div>
+    <div><b>{{ r.left }}</b><small>cr still to do</small></div>
+  </div>
+  <div class="progress-line"><span style="width:{{ (r.credits / r.target * 100) | round(1) }}%"></span></div>
+  {% if r.closing %}<p class="om-closing">{{ icon('bell', 'sm') }} Next signup closes {{ r.closing.offer.signup_to }}: <b>{{ r.closing.name }}</b></p>{% endif %}
+</section>
+
+<nav class="om-jump">
+  {% for id, label in [('om-now', 'Now'), ('om-next', 'Next'), ('om-passed', 'Passed'), ('om-take', 'To take')] %}<a href="#{{ id }}">{{ label }}</a>{% endfor %}
+  <span class="om-legend">
+    {% for cat, label in [('learn', 'Passed'), ('class', 'Running'), ('exam', 'Waiting for approval'), ('due', 'Signup open'), ('plain', 'Planned')] %}
+      <span class="st-{{ cat }}"><i></i>{{ label }}</span>
+    {% endfor %}
+  </span>
+</nav>
+
+<section class="om-sec" id="om-now">
+  <h3>Now <small>{{ r.now.label }} · {{ r.now.credits }} cr</small></h3>
+  <div class="om-list">{% for c in r.now.courses %}{{ course(c) }}{% endfor %}</div>
+</section>
+
+<section class="om-sec" id="om-next">
+  <h3>Next <small>{{ r.next.label }}</small></h3>
+  {% if r.next.waiting %}<h4 class="om-sub">Needs you: signup open or waiting for approval</h4>
+    <div class="om-list">{% for c in r.next.waiting %}{{ course(c) }}{% endfor %}</div>{% endif %}
+  {% if r.next.later %}<h4 class="om-sub">Enrolled and planned</h4>
+    <div class="om-list">{% for c in r.next.later %}{{ course(c) }}{% endfor %}</div>{% endif %}
+</section>
+
+<section class="om-sec" id="om-passed">
+  <h3>Passed <small>{{ r.credits }} cr</small></h3>
+  {% for t in r.terms %}
+    <h4 class="om-sub">{{ t.label }} <small>{{ t.credits }} cr{% if t.grade %} · grade {{ t.grade }}{% endif %}</small></h4>
+    <div class="om-list">{% for c in t.courses %}{{ course(c) }}{% endfor %}</div>
+  {% endfor %}
+</section>
+
+<section class="om-sec" id="om-take">
+  <h3>To take <small>by module</small></h3>
+  <div class="om-modules">
+    {% for m in r.modules %}
+      <div class="card om-mod">
+        <div class="om-mod-head"><strong>{{ m.name }}</strong><span>{{ m.done }}{% if m.running %} + {{ m.running }}{% endif %} / {{ m.target }} cr</span></div>
+        <div class="progress-line"><span style="width:{{ [(m.done / m.target * 100) if m.target else 0, 100] | min | round(1) }}%"></span></div>
+        <ul>{% for c in m.courses %}<li><span>{{ c.name }}</span><small>{{ c.code }} · {{ c.credits }} cr</small></li>{% else %}<li class="muted">Nothing left to plan</li>{% endfor %}</ul>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

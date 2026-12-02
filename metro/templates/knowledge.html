@@ -72,7 +72,7 @@
       {% for s in sources %}
         {% set st = stats.get(s.key) %}
         <div class="src-row">
-          <span><strong><a href="{{ s.start }}" target="_blank" rel="noopener">{{ s.name }}</a></strong>
+          <span><strong>{% if real %}<a href="{{ s.start }}" target="_blank" rel="noopener">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</strong>
             {% set ck = checked.get(s.key) %}
             <span class="sub">{% if st %}{{ st.docs }} pages{% if ck %} · checked {{ ck.at | ago }} · {{ ck.changed }} changed{% else %} · read {{ st.fetched | ago }}{% endif %}{% else %}Not read yet{% endif %}</span>
             {% if st and next_checks[s.key] %}<span class="sub">Next check {{ next_checks[s.key] | until }}{{ ' (weekly: no sitemap)' if s.key == 'it-services' }}</span>{% endif %}</span>
@@ -85,10 +85,28 @@
           <span class="sub">{% if mine %}{{ mine.docs }} items · courses, assignments, roadmaps{% else %}Not indexed yet{% endif %}</span></span>
         <form method="post" action="{{ url_for('main.knowledge_mydata') }}"><button class="small">{{ icon('refresh', 'sm') }} Update</button></form>
       </div>
+      {% if leftover %}
+        <div class="src-row"><span><strong class="muted">Pages read before</strong>
+          <span class="sub">{{ leftover }} pages of sources not in use now</span></span>
+          <form method="post" action="{{ url_for('main.knowledge_forget') }}"><button class="small">Remove</button></form></div>
+      {% endif %}
+      {% if real %}
       {% for s in skipped %}
         <div class="src-row"><span><strong class="muted">{{ s.name }}</strong><span class="sub">Left out: the site blocks simple readers</span></span><span class="tag">skipped</span></div>
       {% endfor %}
+      {% else %}
+        <div class="src-row"><span><strong class="muted">Metropolia's own pages</strong>
+          <span class="sub">Off until Metropolia allows reading them (permission requested). The demo pages stand in.</span></span>
+          <span class="tag">waiting</span></div>
+      {% endif %}
 
+      {% if not real %}
+      <div style="margin-top:14px">
+        <form method="post" action="{{ url_for('main.knowledge_demo') }}">
+          <button class="primary">{{ icon('refresh', 'sm') }} Load the demo pages</button></form>
+        <p class="hint">{% if not embed_ok %}Keyword-only until you run <span class="code">ollama pull {{ embed_model }}</span>. {% endif %}Demo pages are written for this app, not Metropolia's text; their numbers are made up.</p>
+      </div>
+      {% else %}
       <div id="crawl" data-url="{{ url_for('main.knowledge_progress') }}" data-running="{{ '1' if progress.running else '' }}" style="margin-top:14px">
         {% if progress.running %}
           <p class="hint"><span class="tag soon">reading</span> <span id="crawl-step">{{ progress.step }} {{ progress.done }}/{{ progress.total }}</span></p>
@@ -107,6 +125,7 @@
           {% if progress.step == 'Failed' %}<p class="hint"><span class="tag late">failed</span> {{ progress.error }}</p>{% endif %}
         {% endif %}
       </div>
+      {% endif %}
     </section>
 
     <section class="card cat-learn" id="eval" style="margin-top:16px">
@@ -151,7 +170,7 @@
         <div class="flow">
           <div class="lane-label">Once, when the sources are read</div>
           <div class="lane">
-            <div class="fbox src">Public pages<small>Student's Guide · Library · IT wiki</small><small>+ your courses, assignments, roadmaps</small></div>
+            <div class="fbox src">{% if real %}Public pages<small>Student's Guide · Library · IT wiki</small>{% else %}Demo pages<small>Student guide · Library · IT (Metropolia's own once allowed)</small>{% endif %}<small>+ your courses, assignments, roadmaps</small></div>
             <span class="farrow">→</span>
             <div class="fbox">Clean and chunk<small>menus dropped · ~{{ chunk_words }} words, {{ overlap_words }} overlap</small></div>
             <span class="farrow">→</span>
@@ -238,7 +257,7 @@
           if (!app) { a.target = '_blank'; a.rel = 'noopener'; }
           a.appendChild(el('b', null, c.ids.join(',')));
           const t = el('span', null, c.title);
-          let where = 'In this app';
+          let where = c.url.startsWith('/helpdesk/demo/') ? 'Demo page' : 'In this app';
           try { if (!app) where = new URL(c.url).hostname; } catch (e) { /* keep */ }
           t.appendChild(el('small', 'muted', where));
           a.appendChild(t);
@@ -290,7 +309,7 @@
     box.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.q)));
     // while the sources are read: follow the progress, reload at the end
     const crawl = document.getElementById('crawl');
-    if (crawl.dataset.running) {
+    if (crawl && crawl.dataset.running) {
       const poll = async () => {
         try {
           const p = await fetch(crawl.dataset.url).then((x) => x.json());

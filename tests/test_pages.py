@@ -31,7 +31,7 @@ def test_bot_tools(app):
 
 
 def test_assistant_without_ai(app, client):
-    # the AI is off: the knowledge search answers by rules; with nothing indexed it says it could not find it
+    # the AI is off: the knowledge search answers by rules; no page is about resits, so it says it could not find it
     r = client.post('/assistant', json={'text': 'How do I apply for a resit?'})
     assert r.status_code == 200 and 'could not find' in r.get_json()['answer']
 
@@ -184,5 +184,15 @@ def test_data_cards_get_a_first_line_from_the_code(app):
     line = blocks.code_lead([card])
     assert line.startswith(f"{card['count']} due soon: 1 late") and line.endswith('.')
     cls = blocks.build('classes', {}, bot.run_tool('classes', {'date': 'tomorrow'}))
-    assert blocks.code_lead([cls]).endswith('on tomorrow.')
+    assert blocks.code_lead([cls]).endswith(' tomorrow.') and 'on tomorrow' not in blocks.code_lead([cls])
     assert blocks.code_lead([{'type': 'confirm', 'ok': True, 'text': 'x'}]) is None       # an action keeps the model's line
+
+
+def test_oma_record_is_a_marked_mock(client):
+    html = client.get('/oma').data.decode()
+    assert 'A mock: this is what Metro could show from OMA once Metropolia allows it.' in html
+    assert 'Aino Virtanen' in html and 'Databases' in html and 'Signup until' in html
+    from metro import oma_demo
+    r = oma_demo.view()
+    assert r['credits'] == 18 and r['grade'] == 4                     # 4, 5, 3, 4 weighted by credits: a whole number
+    assert [t['label'] for t in r['terms']] == ['Spring 2026', 'Autumn 2025']   # Communication Skills, graded in January: autumn

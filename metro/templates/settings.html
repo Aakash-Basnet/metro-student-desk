@@ -66,13 +66,15 @@
 
     <details class="add-link" {{ 'open' if has_token }}>
       <summary>{{ icon('plug', 'sm') }} Optional: a Moodle token{% if has_token %} · saved{% endif %}</summary>
-      <p class="hint">Gives handed-in status, grades and course pages. Needs a Security key; not used in this setup.</p>
+      <p class="hint">Gives handed-in status, grades and course pages.{% if not token_allowed %} <span class="tag">waiting</span> Off until Metropolia allows it; the demo shows what it adds.{% endif %}</p>
+      {% if token_allowed %}
       <form method="post" action="{{ url_for('main.settings_moodle') }}">
         <label for="mu">Moodle address</label><input id="mu" name="moodle_url" value="{{ moodle_url }}">
         <label for="mt">Token</label>
         <div class="row"><input id="mt" name="token" type="password" autocomplete="off" placeholder="{{ 'Saved' if has_token else 'Paste your token' }}"><button>Save</button></div>
         {% if has_token %}<p style="margin-top:10px"><button name="forget" value="1" class="small danger">Remove the token</button></p>{% endif %}
       </form>
+      {% endif %}
       {% if has_token %}{{ log(logs['moodle']) }}{% endif %}
     </details>
   </section>

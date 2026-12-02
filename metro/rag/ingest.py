@@ -221,6 +221,9 @@ def next_check(key):
 
 def auto_check():
     """Called by sync.tick: read what changed in the due sources, then embed the new chunks. Never two crawls at once."""
+    from .sources import real_on
+    if not real_on():
+        return None          # the real pages wait for Metropolia's permission
     keys = due_sources()
     if not keys or not _running.acquire(blocking=False):
         return None
@@ -243,7 +246,8 @@ def progress_state():
 
 def start(app, keys=None, max_pages=None, full=False):
     """Crawl, then embed, in a thread; the page follows it through the kb_progress setting. False when one already runs."""
-    if not _running.acquire(blocking=False):
+    from .sources import real_on
+    if not real_on() or not _running.acquire(blocking=False):
         return False
 
     from flask import g

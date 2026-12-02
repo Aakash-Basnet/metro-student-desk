@@ -66,3 +66,13 @@ def test_calendar_link_dedupes(app, monkeypatch):
     r = moodle.import_calendar(cal)
     assert r == {'added': 1, 'updated': 1}   # the ER diagram was known; the quiz is new; "opens" is skipped
     assert query("SELECT course_code FROM assignments WHERE title = 'Quiz 2'", one=True)['course_code'] == 'TX00EY22'
+
+
+def test_token_waits_for_permission(app, monkeypatch):
+    monkeypatch.delenv('METRO_MOODLE_TOKEN', raising=False)
+    with pytest.raises(moodle.MoodleError, match='off until Metropolia allows it'):
+        moodle.save_token('a' * 32)
+    from metro.db import set_setting
+    from metro.secret import encrypt
+    set_setting('moodle_token', encrypt('a' * 32))   # saved before the switch: not used
+    assert moodle.token() == ''

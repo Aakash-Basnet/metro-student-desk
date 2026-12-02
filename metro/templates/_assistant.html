@@ -150,7 +150,7 @@
           if (!s.url.startsWith('/')) { a.target = '_blank'; a.rel = 'noopener'; }
           a.appendChild(el('b', null, s.ids.join(',')));
           const t = el('span', null, s.title);
-          let where = 'In this app';
+          let where = s.url.startsWith('/helpdesk/demo/') ? 'Demo page' : 'In this app';
           try { if (!s.url.startsWith('/')) where = new URL(s.url).hostname; } catch (e) { /* keep */ }
           t.appendChild(el('small', 'muted', where));
           a.appendChild(t);

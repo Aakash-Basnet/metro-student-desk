@@ -253,7 +253,14 @@ def register(app):
             click.echo('Roadmap ready.' if ok else 'The roadmap could not be built; try again from the Roadmaps page.')
         else:
             click.echo('No roadmap: the local AI is not running (start Ollama and seed again).')
-        from .rag import mydata
+        from .rag import demo_pages, mydata, sources
+        if reset and not sources.real_on():   # the demo never keeps pages of sources not in use (e.g. a copy of the real pages)
+            keep = {s['key'] for s in sources.shown()} | {'my-data'}
+            from .rag import index
+            for r in query('SELECT url, source FROM kb_documents'):
+                if r['source'] not in keep:
+                    index.delete(r['url'])
+        click.echo(f'Knowledge base, the demo pages: {demo_pages.load()}')
         click.echo(f'Knowledge base, your data: {mydata.refresh(force=True)}')
 
     @app.cli.group('kb')
@@ -264,8 +271,12 @@ def register(app):
     @click.option('--source', 'keys', multiple=True, help='student-guide, library or it-services (default: all).')
     @click.option('--max-pages', type=int, default=None, help='At most this many pages a source.')
     def kb_crawl(keys, max_pages):
-        """Read the public Metropolia pages (slowly), then embed the new chunks."""
+        """Read the public Metropolia pages (slowly), then embed the new chunks. Only with METRO_REAL_SOURCES=1 (permission)."""
         from .rag import index, ingest
+        from .rag.sources import real_on
+        if not real_on():
+            raise click.ClickException("Reading Metropolia's pages is off until Metropolia allows it (set METRO_REAL_SOURCES=1 "
+                                       "then). Use 'flask kb demo' for the demo pages.")
 
         def show(name, done, total, url):
             click.echo(f'  {name} {done}/{total} {url}')
@@ -273,34 +284,21 @@ def register(app):
             click.echo(f'{key}: {t}')
         click.echo(f'Embedded: {index.embed_missing()} chunks')
 
-    @kb.command('copy')
-    @click.argument('source_db', type=click.Path(exists=True, dir_okay=False))
-    def kb_copy(source_db):
-        """Copy the public Metropolia pages (never anyone's own data) from another database, e.g. the real app's into the demo."""
-        import sqlite3
-        from .rag import index
-        src = sqlite3.connect(source_db)
-        src.row_factory = sqlite3.Row
-        added = 0
-        for d in src.execute("SELECT * FROM kb_documents WHERE source != 'my-data'"):
-            chunks = src.execute('SELECT * FROM kb_chunks WHERE document_id = ? ORDER BY chunk_index', (d['id'],)).fetchall()
-            if query('SELECT 1 FROM kb_documents WHERE url = ?', (d['url'],), one=True):
-                continue
-            db = get_db()
-            doc = db.execute('INSERT INTO kb_documents (url, title, source, category, lang, content, content_hash, etag, last_modified, '
-                             'fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                             (d['url'], d['title'], d['source'], d['category'], d['lang'], d['content'], d['content_hash'],
-                              d['etag'], d['last_modified'], d['fetched_at'])).lastrowid
-            for c in chunks:
-                cid = db.execute('INSERT INTO kb_chunks (document_id, chunk_index, heading, text, embedding, embed_model) '
-                                 'VALUES (?, ?, ?, ?, ?, ?)', (doc, c['chunk_index'], c['heading'], c['text'], c['embedding'],
-                                                               c['embed_model'])).lastrowid
-                db.execute('INSERT INTO kb_fts (rowid, title, heading, text) VALUES (?, ?, ?, ?)', (cid, d['title'], c['heading'], c['text']))
-            db.commit()
-            added += 1
-        src.close()
-        index._bump()
-        click.echo(f'Copied {added} public pages.')
+    @kb.command('demo')
+    def kb_demo():
+        """Load the demo pages (written for this app, not Metropolia's text) into the knowledge base, then embed them."""
+        from .rag import demo_pages
+        click.echo(f'Demo pages: {demo_pages.load()}')
+
+    @kb.command('forget')
+    def kb_forget():
+        """Remove the pages of sources not in use now (e.g. Metropolia's pages read before the crawler was turned off)."""
+        from .rag import index, sources
+        keep = {s['key'] for s in sources.shown()} | {'my-data'}
+        gone = [r['url'] for r in query('SELECT url, source FROM kb_documents') if r['source'] not in keep]
+        for url in gone:
+            index.delete(url)
+        click.echo(f'{len(gone)} pages removed.')
 
     @kb.command('embed')
     def kb_embed():
