@@ -4,15 +4,32 @@ A small Flask app that puts a Metropolia student's timetable, Moodle assignments
 
 ![A tour of every page of Metro Study Desk](screenshots/tour.gif)
 
-*A tour of every page on the demo data (a made-up semester for privacy; the school pages and OMA are mocks while the request to Metropolia is pending), recorded from the real app with the real local AI: Today, Look ahead, Assignments, Classes, Courses, Roadmaps, Degree, the OMA record mock, Metro Helpdesk with its diagram, the assistant answering and acting, and Settings.*
+*Every page, recorded from the real app with the real local AI, on demo data (see [why demo data](#screenshots)).*
 
-Developed locally as a prototype; the repository starts at the first complete version. How it was built, the decisions and the problems solved are in [DEVELOPMENT.md](DEVELOPMENT.md); the full documentation is in [Metro_Study_Desk_Documentation.docx](Metro_Study_Desk_Documentation.docx).
+## At a glance
+
+| | |
+| --- | --- |
+| **Problem** | A Metropolia student's week is scattered: the timetable in Lukkarikone, deadlines on a separate Moodle page per course, rules and services across the Student's Guide, the library and IT pages, the study record in OMA. |
+| **Solution** | One local app that brings it together and acts on it: a plan for every deadline, what to study today, study roadmaps, a helpdesk that answers with its sources, and an assistant that answers and acts. |
+| **AI** | A local model (Qwen 3 4B through Ollama) with tool calling; hybrid RAG (SQLite FTS5 + bge-m3 vectors in FAISS, reciprocal rank fusion, HyDE). The code checks everything the model returns. Nothing leaves the computer. |
+| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 24 of 24 test questions, median 2.5 s. 89 automated tests. |
+| **Permissions** | Reading Metropolia's own pages, OMA and the Moodle token waits for Metropolia's answer, so those parts are switched off and a demo stands in. |
+| **Built with** | Python, Flask, Jinja, SQLite, FAISS, plain JavaScript; Ollama (qwen3:4b-instruct, bge-m3). |
+| **Try it** | [Quick start](#quick-start-the-demo): about five minutes, then the local AI plans the demo semester. |
+
+Developed locally as a prototype; the repository starts at the first complete version. How it was built, the decisions and the
+problems solved are in [DEVELOPMENT.md](DEVELOPMENT.md); the full documentation is in
+[Metro_Study_Desk_Documentation.docx](Metro_Study_Desk_Documentation.docx).
 
 ## The problem
 
-A Metropolia student's week is spread over several systems:
+From a student's side, Metropolia has almost everything a student needs; the problem is that it is scattered:
 - The timetable is in Lukkarikone.
 - The assignments sit on a separate Moodle page for every course, each with its own deadline.
+- The rules and services (enrolment, extensions, wellbeing, the library, IT) are spread over the Student's Guide, the
+  library guides and the IT Services wiki.
+- The study record (credits, grades, enrolments) is in OMA.
 
 Nothing shows all of it together, or says whether the next weeks are too full. So deadlines come as a surprise, work is started too late, and the planning is left to the student, every week, by hand.
 
@@ -83,7 +100,7 @@ facts (and cites a source, for school services). A question the sources do not c
 | Not in the sources | resits, parking, the rector, the wifi password | 4 / 4 | 3.4 s |
 | **All** | | **24 / 24** | **2.5 s** |
 
-qwen3:4b-instruct through Ollama on a normal PC. The same result in every run since (seven in a row); a small model is not deterministic, so run it
+qwen3:4b-instruct through Ollama on a regular desktop PC, no GPU server. The same result in every run since (seven in a row); a small model is not deterministic, so run it
 yourself: `flask --app demo ai-eval` (it works on a copy of the demo, so the actions change nothing).
 
 **What the first runs found, and how it was fixed in code (not in the prompt):**
@@ -100,9 +117,9 @@ yourself: `flask --app demo ai-eval` (it works on a copy of the demo, so the act
 
 ## Features
 
-The pages are grouped in the sidebar:
-
 Every kind of thing has one colour, used the same way on every page (its sidebar icon, its card's icon, its tags): classes teal, deadlines amber, exams violet, study and AI yellow, courses and degree green, Metro Helpdesk pink, late red. The busy pages read in an F: a summary across the top, then what to do down the left and when and where on the right.
+
+The pages, as grouped in the sidebar:
 
 - **Overview**
   - **Today:** one sentence and four numbers across the top (late, due in 7 days, classes today, the next exam), then what to study today. Below: deadlines and tasks on the left, the day's classes, exams and timetable changes on the right.
@@ -121,7 +138,7 @@ Every kind of thing has one colour, used the same way on every page (its sidebar
 - **Quick notes:** a line or three on a course (and a chapter), from the course page, Today or the assistant.
 - **Notifications** (off by default): a morning summary, a deadline-day alert, and a reminder at its time (reminders can have a time),
   in the browser while the app is open.
-- **Sources kept fresh, cheaply:** Metro Helpdesk asks each site's sitemap which pages changed and reads only those (a check takes about a second when nothing changed), daily on its own (the wiki weekly), and says when it last checked.
+- **Sources kept fresh, cheaply (once Metropolia allows its pages):** the crawler asks each site's sitemap which pages changed and reads only those (about a second when nothing changed), daily on its own (the wiki weekly).
 - **Demo data:** the switch at the top right of every page shows a made-up semester, or your own data again.
 - **Settings:** connect the timetable and Moodle, the local AI, and preferences.
 - **Themes:** a mild light theme by default (palette #071b2b, #167d8d, #b9e4e8, #eeeeee), and a dark one or the system's when you pick it.
@@ -163,41 +180,49 @@ The plans, reminders, the roadmap and the assistant's answers in the demo were r
 
 The app is a desktop web app (there is no phone version).
 
-## Run it
+## Quick start: the demo
 
-Requires Python 3.11 or newer.
+Needs Python 3.11 or newer and, for the AI, [Ollama](https://ollama.com).
 
 ```bash
+git clone https://github.com/Aakash-Basnet/metro-student-desk.git
+cd metro-student-desk
 python -m venv .venv
-.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+.venv\Scripts\activate              # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 
-# the local model (optional: without it the rules are used)
-ollama pull qwen3:4b-instruct
+ollama pull qwen3:4b-instruct       # the local model
+ollama pull bge-m3                  # the embedding model for Metro Helpdesk
 
-ollama pull bge-m3              # the embedding model for Metro Helpdesk (optional: keyword-only without it)
-
-# YOUR app (your own data, instance/metro.db)
-flask --app app kb demo         # load the demo pages into Metro Helpdesk (or press "Load the demo pages" there)
-flask --app app kb eval         # Recall@3 and MRR: keyword vs vector vs hybrid
-flask --app app run             # http://127.0.0.1:5000
-
-# THE DEMO (a made-up semester in its own database, instance/demo.db; never mixed with your data)
-# In the app: the "Demo data" switch at the top right shows it, or your data again (nothing is deleted).
-flask --app app seed --reset    # optional: refill the demo with AI-made plans and a roadmap (needs Ollama)
-flask --app demo ai-eval        # the assistant's test set (24 questions; needs Ollama)
-flask --app demo run --port 5056             # optional: the demo alone, on its own port
+flask --app demo seed --reset       # a made-up semester; the local AI plans it (a few minutes)
+flask --app demo run                # then open http://127.0.0.1:5000 (port taken? add --port 5001)
 ```
 
-To use your own data, open **Settings** in your app:
-- **Timetable:** Lukkarikone, your timetable, Export (iCal). Add one link per timetable (your group, an elective…).
-- **Moodle deadlines:** Moodle, Calendar, Export calendar, All events, Get calendar URL. Several links are fine.
-- **Moodle token: off until Metropolia allows it.** It would give handed-in status, grades and course pages; the demo shows what it adds (`METRO_MOODLE_TOKEN=1` turns it on).
+Without Ollama the app still runs: the same features work on plain rules, and the pages say "rules" instead of "AI".
 
-The links are encrypted with a key in `instance/`; the page shows only their site and last characters, and an error never repeats a link.
+## Use your own data
+
+```bash
+flask --app app run                 # your own app (instance/metro.db), http://127.0.0.1:5000
+```
+
+Open **Settings** and add:
+- **Timetable:** Lukkarikone, your timetable, Export (iCal). One link per timetable (your group, an elective…).
+- **Moodle deadlines:** Moodle, Calendar, Export calendar, All events, Get calendar URL. Several links are fine.
+- **Moodle token: off until Metropolia allows it.** It would give handed-in status, grades and course pages; the demo shows
+  what it adds (`METRO_MOODLE_TOKEN=1` turns it on).
+
+The links are encrypted with a key in `instance/`; the page shows only their site and last characters, and an error never
+repeats a link. The **Demo data** switch at the top right shows the demo semester, or your own data again; the two never mix.
 If demo rows ever got into your own data: `flask --app app clean-demo` (a backup is made first).
 
-Tests: `python -m pytest`
+## Tests and evaluations
+
+```bash
+python -m pytest                    # 89 tests; no model needed
+flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR, keyword vs semantic vs hybrid (+ rerank, + HyDE)
+flask --app demo ai-eval            # the assistant's 24 questions (needs Ollama; runs on a copy of the demo)
+```
 
 ## How it is built
 
@@ -207,7 +232,7 @@ metro/
   __init__.py          create_app: config, SQLite, routes, the background sync
   db.py                the SQLite schema and small helpers
   timetable.py         Lukkarikone iCal: lessons, moved and cancelled lessons, course codes
-  moodle.py            Moodle web service (courses, assignments, hand-in status, course pages) and the calendar link
+  moodle.py            the Moodle calendar link; the Moodle web service (token) is switched off until allowed
   planner.py           assignments by date, exams, class bars, the four-week look ahead, the degree
   transcript.py        transcript lines -> passed courses
   oma_demo.py          the OMA record mock: made-up data, shown until Metropolia allows reading OMA
@@ -225,12 +250,12 @@ metro/
   rag/chunking.py      heading-aware chunks with overlap
   rag/embeddings.py    bge-m3 through Ollama; normalised float32 vectors
   rag/index.py         documents, chunks, the FTS5 index and the vectors in SQLite
-  rag/search.py        keyword (BM25), vector (cosine), reciprocal rank fusion, the evidence signals
+  rag/search.py        keyword (BM25), vector (FAISS, saved and reloaded), reciprocal rank fusion, the evidence signals
   rag/answer.py        the grounded answer, checked citations, the not-found fallback
   rag/mydata.py        the student's own courses, assignments, roadmaps and degree as documents
   rag/evaluate.py      Recall@3 and MRR over eval_set.json
   templates/, static/  server-rendered pages; one stylesheet with a dark and a light theme; no framework
-tests/                 pytest: parsing, sync, planning checks, the roadmap assembly, the pages, the bot's tools, the RAG pipeline
+tests/                 89 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
 ```
 
 ## Privacy
