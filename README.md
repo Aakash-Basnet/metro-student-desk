@@ -66,6 +66,35 @@ A small model makes mistakes, so the code checks everything it returns before sa
 
 When Ollama is not running, the same features run on plain rules, and the page says so ("rules" instead of "AI").
 
+### Measured: the assistant's test set
+
+24 fixed questions (`metro/ai/eval_assistant.json`) go through the whole assistant on the demo data: the local model, the
+tools and the code's checks. A question passes only if the assistant used the right tool **and** its answer has the right
+facts (and cites a source, for school services). A question the sources do not cover passes only if it says so plainly.
+
+| Kind of question | Examples | Passed | Median time |
+| --- | --- | --- | --- |
+| Your data | next exam, credits still needed, week 3 of a course, what an assignment asks | 9 / 9 | 1.6 s |
+| Actions | a reminder at a time, a note, an assignment handed in | 3 / 3 | 1.0 s |
+| School services | enrolment, an extension, the Erasmus grant, passwords, the thesis and AI tools | 8 / 8 | 4.2 s |
+| Not in the sources | resits, parking, the rector, the wifi password | 4 / 4 | 3.4 s |
+| **All** | | **24 / 24** | **2.5 s** |
+
+qwen3:4b-instruct through Ollama on a normal PC. The same result in four runs in a row; a small model is not deterministic, so run it
+yourself: `flask --app demo ai-eval` (it works on a copy of the demo, so the actions change nothing).
+
+**What the first runs found, and how it was fixed in code (not in the prompt):**
+
+| Found | Fixed |
+| --- | --- |
+| "When is my next exam?" searched the guide pages instead of the timetable | Clear data questions go to their own tool first, chosen by the code |
+| "How many credits do I still need?" got the sum wrong | The numbers in the answer are written by the code |
+| "What does the ER diagram assignment ask?" guessed a course name and found nothing | Courses and assignments are matched by their words |
+| "Week 3 of Databases" was missed (the weeks were one search passage) | A tool reads the course's weeks directly |
+| "Mark … as handed in" sometimes only talked, without doing it | A clear hand-in is done by the code |
+| Parking and the wifi password got unrelated passages after "no information" | An answer that says it does not know stays one sentence, with no sources |
+| "How do I apply for a resit?" matched pages about *applying* | A keyword match is not enough when most of the question's words are in no source |
+
 ## Features
 
 The pages are grouped in the sidebar:
@@ -145,6 +174,7 @@ flask --app app run             # http://127.0.0.1:5000
 # THE DEMO (a made-up semester in its own database, instance/demo.db; never mixed with your data)
 # In the app: the "Demo data" switch at the top right shows it, or your data again (nothing is deleted).
 flask --app app seed --reset    # optional: refill the demo with AI-made plans and a roadmap (needs Ollama)
+flask --app demo ai-eval        # the assistant's test set (24 questions; needs Ollama)
 flask --app demo run --port 5056             # optional: the demo alone, on its own port
 ```
 
@@ -175,6 +205,7 @@ metro/
   ai/tasks.py          AI tasks: assignment plans, reminders, what to study today
   ai/roadmap.py        the roadmap builder (outline, then stage by stage, in a background thread)
   ai/bot.py            the assistant and its tools (search_knowledge is the RAG search)
+  ai/evaluate_bot.py   the assistant's test set (eval_assistant.json) and its scoring
   ai/blocks.py         the assistant's answers as organised cards, built from the tools' real results
   rag/sources.py       Metropolia's public sources and the crawl rules (off until allowed)
   rag/demo_pages.py    the demo pages Metro Helpdesk uses meanwhile

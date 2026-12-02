@@ -65,6 +65,9 @@ I was already working on a larger personal project with a study and planning par
   credits, a course's week, an assignment's details), courses and assignments are matched by their words, and the numbers in
   the first line are written by the code. The Helpdesk questions were all answered right; out-of-scope ones ("resits",
   parking, the rector) are refused instead of guessed.
+- **Two more, found by the assistant's test set:** "Mark ... as handed in" sometimes only talked without doing it (a clear
+  hand-in is now done by the code), and an answer that began "there is no information" still listed unrelated passages (it
+  now stays one sentence with no sources; the model's ways of saying it does not know are matched in one place).
 - **A keyword match on one common word counted as an answer:** "How do I apply for a resit?" matched pages about *applying*.
   A keyword-only match is now not enough when half or more of the question's words appear nowhere in the sources.
 
@@ -81,6 +84,9 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 - **HyDE:** the model writes a short imagined guide passage for the question, and that passage is searched by meaning. It closed part of the gap between a student's words and the guide's words.
 - **On the demo pages** (the same 28 questions, rewritten to point at the 22 demo pages): keyword 27, semantic 28, hybrid 27, + HyDE 28. A small, clean set is much easier than the real site, so these numbers say the pipeline works, not that it is better.
+- **The assistant:** a test set of 24 questions (`flask --app demo ai-eval`) runs through the whole assistant: your data,
+  actions, school services, and questions the sources do not cover. The first runs found seven faults (see above); after
+  the fixes, 24 of 24 in four runs in a row, with a median of 2.5 s an answer.
 - **Change checks:** checking the sources for changes takes about a second when nothing changed (the sitemap says which pages changed), against about ten minutes for a full read.
 
 ## Tried and dropped
@@ -90,7 +96,7 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 ## Testing
 
-- 83 automated tests (pytest) cover:
+- 87 automated tests (pytest) cover:
   - parsing the calendars, the Moodle sync and the duplicate checks;
   - the date checks on AI plans (with a fake model);
   - the roadmap assembly;

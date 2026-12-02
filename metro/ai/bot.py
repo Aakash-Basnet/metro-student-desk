@@ -448,6 +448,13 @@ def _course_in(text):
     return None
 
 
+# an answer that says the sources do not have it (the wordings the local model was measured to use)
+NOT_VERIFIED = re.compile(r"\b(could not|couldn't|cannot|can't|unable to|am not able to) (verify|find|confirm|determine|provide|tell)\b|"
+                          r"\b(there is|there's|there are|i have|i found) no (verified )?(information|details|mention)\b|"
+                          r"\bnot (included|found|mentioned|given|available|listed) in (any of )?(the |your )?"
+                          r"(available |provided |indexed )?(information|sources|passages)", re.I)
+
+
 def _data_first(text):
     """A question that clearly asks for the student's own data: the code runs that tool first, so the model cannot answer it
     from the guide pages instead (measured: "When is my next exam?" went to the knowledge search)."""
@@ -460,6 +467,11 @@ def _data_first(text):
     course = _course_in(text)
     if m and course:
         return 'course_content', {'course': course, 'week': int(m.group(1))}
+    # a clear hand-in of one assignment: done by the code (measured: the model sometimes only talked)
+    if re.search(r'\b(mark|set|tick)\b.*\b(handed in|submitted|returned)\b|\bi (have )?(handed in|submitted|returned)\b', text, re.I):
+        a = _assignment(text)
+        if a and a['status'] == 'open':
+            return 'mark_assignment_done', {'assignment': a['title']}
     if re.search(r'\b(what does|what do|what is|instructions|requirements)\b.*\bassignment\b.*\b(ask|want|require|need|about)?', text, re.I):
         return 'assignment_details', {'title': text}
     return None
@@ -551,8 +563,8 @@ def reply(user_text):
                   '(for example "mark the matrices reminder as done").')
     answer, cites = _sources_meta(answer, sources)
     first_line = re.split(r'(?<=[.!?])\s|\n', answer.strip(), maxsplit=1)[0]
-    if re.search(r"\b(could not|couldn't|cannot|can't|unable to) (verify|find|confirm|determine)\b", first_line, re.I):
-        answer, cites = first_line, []
+    if NOT_VERIFIED.search(first_line):
+        answer, cites = re.sub(r'\s*\[S\d+\]', '', first_line), []
     cards = list(cards.values())
     if any(c.get('title') == 'Which one?' for c in cards):
         answer = 'More than one matches. Which one do you mean?'          # never the tool's own instruction text

@@ -26,3 +26,18 @@ def test_the_tools_answer_from_the_data(app):
     a = bot.run_tool('assignment_details', {'title': 'the ER diagram one'})
     assert a['title'] == 'ER diagram for the library system' and 'library' in a['asks']
     assert bot.run_tool('assignments', {'course': 'Database Systems'})      # a guessed name still finds Databases
+
+
+def test_a_clear_hand_in_is_done_by_the_code(app):
+    seed_demo()
+    assert bot._data_first('Mark the weather app prototype as handed in') == \
+        ('mark_assignment_done', {'assignment': 'Weather app prototype'})
+
+
+def test_the_ways_the_model_says_it_does_not_know():
+    for said in ['I could not find information about parking.', 'I cannot provide the Wi-Fi password as it is not included.',
+                 'The wifi password is not included in the available information.',
+                 'There is no information about parking on campus in the provided passages.',
+                 'Parking details are not mentioned in any of the passages.']:
+        assert bot.NOT_VERIFIED.search(said), said
+    assert not bot.NOT_VERIFIED.search('You enrol in the student information system [S1].')

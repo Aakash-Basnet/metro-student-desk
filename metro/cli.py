@@ -347,6 +347,37 @@ def register(app):
         for c in r['retrieval']['chunks']:
             click.echo(f"  {c['id']} kw={c['keyword_rank']} vec={c['vector_rank']} cos={c['cosine']} rrf={c['rrf']}  {c['title']}")
 
+    @app.cli.command('ai-eval')
+    def ai_eval():
+        """The assistant's test set (metro/ai/eval_assistant.json) through the local model, on a copy of the demo database."""
+        import os
+        import shutil
+        import tempfile
+        from flask import current_app
+        from . import create_app
+        from .ai import evaluate_bot, llm
+        src = current_app.config['DEMO_DATABASE']
+        if not os.path.exists(src):
+            raise click.ClickException('No demo yet: run "flask --app demo seed --reset" first.')
+        folder = tempfile.mkdtemp(prefix='metro-eval-')
+        try:
+            copy = os.path.join(folder, 'demo.db')
+            shutil.copyfile(src, copy)
+            test_app = create_app({'DATABASE': copy, 'BACKGROUND_SYNC': False}, demo=True)
+            with test_app.app_context():
+                if not llm.ready():
+                    raise click.ClickException('The local model is not running (start Ollama).')
+
+                def show(r):
+                    click.echo(f"  {'ok  ' if r['ok'] else 'FAIL'} {r['seconds']:5.1f} s  {r['q']}" + (f"  ({r['why']})" if r['why'] else ''))
+                res = evaluate_bot.run(progress=show)
+            click.echo('')
+            for kind, k in res['kinds'].items():
+                click.echo(f"{kind:20} {k['passed']}/{k['total']}   median {k['median_seconds']} s")
+            click.echo(f"{'all':20} {res['passed']}/{res['total']}   median {res['median_seconds']} s")
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
     @app.cli.command('sync')
     def sync_cmd():
         """Run every connected source once and plan what is new."""
