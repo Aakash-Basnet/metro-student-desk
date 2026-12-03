@@ -375,6 +375,9 @@ conditions I described and two of theirs. How each one is met:
   (opinto-opas) stay out: they answer every request with a browser check.
 - **A Moodle token** (already in the code, switched off): it would add handed-in status, grades and every course's page, once
   Metropolia allows it. This setup uses the calendar export link, which every student can make.
+- **A mobile app:** a phone companion (React Native with Expo, as I built for my own projects) for what a student needs on
+  the move: today's classes and deadlines, the reminders as notifications, and a quick note or question to the assistant.
+  The assistant and the Helpdesk already answer through a JSON API, so the phone would talk to the same Metro.
 - **Lunch on campus:** Sodexo's open weekly menu feed for the Myllypuro and Myyrmäki restaurants (checked: it gives the week's
   dishes in English, their diet codes and student prices). A "Lunch today" card for the campus of the next class, and the
   assistant answering "anything vegan today?".
