@@ -1,0 +1,19 @@
+# Runs the tests on Ubuntu after every push and pull request. No AI is needed: the tests cover the rules-only paths and
+# use made-up model answers where the AI would speak.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
