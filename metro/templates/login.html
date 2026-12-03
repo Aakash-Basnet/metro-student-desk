@@ -7,8 +7,8 @@
 <section class="card cat-info login-card">
   <div class="card-head"><div class="title">{{ icon('lock') }}<div><span class="eyebrow">Your data</span><h2>Log in to leave the demo</h2></div></div></div>
   {% if not has_password %}
-    <p>No password is set yet, so nobody can log in and only the demo can be seen.</p>
-    <p class="hint">Set one in a terminal, in the project folder: <span class="code">flask --app app set-password</span></p>
+    <p>No password is set yet, so only the demo can be seen.</p>
+    <p><a class="btn primary" href="{{ url_for('main.settings') }}#login">Set a password in Settings</a></p>
   {% else %}
     <form method="post" action="{{ url_for('main.login') }}">
       <input type="hidden" name="csrf" value="{{ csrf }}">

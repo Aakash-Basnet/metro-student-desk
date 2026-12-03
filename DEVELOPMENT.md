@@ -40,9 +40,11 @@ to work, where a rule is written) are left to the student. The AI went where tho
   behind a login, the daily change check cannot be switched off, and a page not refreshed for a week is left out of answers.
   Reading OMA and the Moodle token are still waiting for an answer, so they are mocked and off.
 - **Calendar links rather than the Moodle token:** every student can make a calendar link. The token code stays, switched off.
-- **Set up once, then just log in.** Pasting links into a settings page is a chore, so the password, the links and the
-  contact address are given once from the terminal (`flask --app app setup`). After that, logging in shows everything, and
-  Settings holds only real settings. With a Metropolia sign-in for apps, the links would not be needed at all.
+- **Set up once, then just log in.** The password is set in Settings, and each link is pasted once (then only its state is
+  shown). After that, logging in shows everything. With a Metropolia sign-in for apps, the links would not be needed at all.
+- **Ollama starts with the app and closes with it.** The app starts Ollama when it is installed but not running, and closes
+  it on exit together with its model runners (on Windows through a job object, so even a closed window leaves nothing
+  running). Found the hard way: runners left behind by earlier runs once held about 30 GB of memory.
 - **Encrypted links:** they work like passwords, so they are encrypted at rest and never shown or logged in full.
 - **The advisor advises; the code decides what is possible.** The rules are code because they must be exact; the model chooses
   and explains; a wrong answer falls back to plain rules. The student registers in OMA.
@@ -105,7 +107,7 @@ test's own wording check), median 2.4 s. A small model does not answer the same 
 
 ## Testing
 
-115 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
+116 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
 (with a fake model), the roadmap, the Helpdesk pipeline, the advisor, the assistant's tools, the login and the pages. Every
 page was also checked by hand in both themes, with and without the model.
 

@@ -561,11 +561,11 @@ def knowledge_crawl():
     full = request.form.get('full') == '1'
     from .rag.sources import in_use, user_agent
     if not in_use():
-        flash("Metropolia's pages are used only behind your login, once set up (flask --app app setup). The demo pages are used now.")
+        flash("Metropolia's pages are used only behind your login, once switched on in Settings. The demo pages are used now.")
         return redirect(url_for('main.knowledge'))
     if 'contact:' not in user_agent():
-        flash("Give the crawler a contact address first (flask --app app setup): it is sent with every request.")
-        return redirect(url_for('main.settings') + '#metropolia')
+        flash("Give the crawler a contact address in Settings first: it is sent with every request.")
+        return redirect(url_for('main.settings') + '#data')
     if ingest.start(current_app._get_current_object(), keys, full=full):
         flash('Reading every page again in the background (slow on purpose: 1.5–10 s between pages).' if full else
               'Checking what changed: only new and changed pages are read.')
@@ -658,7 +658,7 @@ def assistant_clear():
 def settings():
     from . import owner
     return render_template(
-        'settings.html', owner_pages=owner.pages_on(), owner_contact=owner.contact(), tt_links=timetable.saved(), cal_links=moodle.calendar_links(), has_token=bool(moodle.token()), token_allowed=moodle.token_allowed(),
+        'settings.html', owner_pages=owner.pages_on(), owner_contact=owner.contact(), has_password=owner.has_password(), tt_links=timetable.saved(), cal_links=moodle.calendar_links(), has_token=bool(moodle.token()), token_allowed=moodle.token_allowed(),
         moodle_url=moodle.base_url(),
         logs={s: last_sync(s) for s in ('timetable', 'moodle', 'moodle-calendar', 'ai-tasks')},
         s={k: setting(k, d) for k, d in (('waking_hours', 16), ('target_credits', 240), ('timezone', clock.DEFAULT_TZ),
@@ -781,7 +781,7 @@ def notify_today():
 
 
 def _first_read_of_metropolia():
-    """After the owner's login: Metropolia's pages, when switched on (flask --app app setup) but never read, are read once in
+    """After the owner's login: Metropolia's pages, when switched on in Settings but never read, are read once in
     the background, so the Helpdesk is ready without pressing anything. The daily change check keeps them fresh after."""
     from .rag import ingest
     from .rag.sources import BY_KEY, in_use, user_agent
@@ -823,6 +823,39 @@ def logout():
     return redirect(url_for('main.today'))
 
 
+@bp.post('/settings/password')
+def settings_password():
+    """The owner's password from Settings: set the first one (then logged in), or change it when logged in (the current one
+    is asked first). Only a salted hash is kept, outside git."""
+    from . import owner
+    f = request.form
+    if not owner.csrf_ok(f.get('csrf')):
+        flash('The form expired: try again.')
+        return redirect(url_for('main.settings'))
+    if f.get('new', '') != f.get('again', ''):
+        flash('The two passwords are not the same.')
+        return redirect(url_for('main.settings') + '#login')
+    if owner.has_password():
+        if not owner.logged_in():
+            return redirect(url_for('main.login'))
+        ok, why = owner.check(f.get('current', ''))
+        if not ok:
+            flash(why)
+            return redirect(url_for('main.settings') + '#login')
+    first = not owner.has_password()
+    try:
+        owner.set_password(f.get('new', ''))
+    except ValueError as e:
+        flash(str(e))
+        return redirect(url_for('main.settings') + '#login')
+    if first:
+        owner.log_in()
+        flash('Password set and logged in: add your links below, once.')
+    else:
+        flash('Password changed.')
+    return redirect(url_for('main.settings') + ('#data' if first else '#login'))
+
+
 @bp.post('/settings/metropolia')
 def settings_metropolia():
     """Metropolia's public pages for Metro Helpdesk: on or off, and the crawler's contact (owner only)."""
@@ -834,10 +867,10 @@ def settings_metropolia():
     contact = request.form.get('contact', '').strip()
     if on and not (contact or owner.contact()):
         flash("Give the crawler a contact address: it is sent with every request, as promised to Metropolia.")
-        return redirect(url_for('main.settings') + '#metropolia')
+        return redirect(url_for('main.settings') + '#data')
     owner.set_pages(on, contact or None, granted='2026-12-03' if on else None)
     flash("Metropolia's pages: on. Open Metro Helpdesk and press Read everything." if on else "Metropolia's pages: off.")
-    return redirect(url_for('main.settings') + '#metropolia')
+    return redirect(url_for('main.settings') + '#data')
 
 
 @bp.post('/demo')

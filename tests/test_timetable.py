@@ -119,10 +119,10 @@ def test_settings_show_the_state_never_the_link(app, client, monkeypatch):
         raise requests.ConnectionError(f"HTTPSConnectionPool: Max retries exceeded with url: {url}")
     monkeypatch.setattr(timetable, '_fetch', unreachable)
     page = client.get('/settings').get_data(as_text=True)
-    assert 'Not set up' in page and 'flask --app app setup' in page        # nothing saved: the setup command is named
+    assert 'Not set up' in page and 'Lukkarikone: your timetable' in page   # nothing saved: one box to paste it once
     client.post('/settings/timetable', data={'link': 'https://lukkarit.example/ical/secret999', 'label': 'My group'})
     page = client.get('/settings').get_data(as_text=True)
-    assert 'Your own' in page and 'failed' in page                            # the state of the source, not the link
+    assert 'failed' in page and 'Lukkarikone: your timetable' not in page     # saved: the state, and the box is gone
     assert 'secret999' not in page                                            # never the whole link
     assert 'secret999' not in str([dict(r) for r in query('SELECT * FROM sync_log')])
     assert 'could not be reached' in client.post('/settings/timetable', data={'link': 'https://lukkarit.example/ical/x2'},

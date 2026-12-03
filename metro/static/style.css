@@ -720,3 +720,5 @@ a.w3-row:hover { text-decoration: none; color: var(--link); }
 .data-list li:last-child { border-bottom: 0; }
 .data-list .sub { display: block; color: var(--muted); font-size: 12.5px; }
 .data-list .hint { margin: 0; }
+.data-list li.once { border-bottom: 0; padding-top: 0; }
+.data-list li.once form { flex: 1; margin: 0; }

@@ -40,6 +40,15 @@ def create_app(test_config=None, demo=False):
     from .cli import register
     register(app)
 
+    if not app.testing:          # the local AI: Ollama is started if it is not running (and closed with the app)
+        import threading
+
+        def _wake_ai():
+            with app.app_context():
+                from .ai import llm
+                llm.status()
+        threading.Thread(target=_wake_ai, daemon=True).start()
+
     if app.config['BACKGROUND_SYNC'] and not app.testing:
         @app.before_request
         def _start_sync():  # on the first request, so the CLI commands never start it

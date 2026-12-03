@@ -14,7 +14,44 @@
 
 {% block body %}
 <div class="grid g2">
-  <section class="card cat-class">
+  {% if login_on %}
+  <section class="card cat-info" id="login">
+    <div class="card-head"><div class="title">{{ icon('lock') }}<h2>Your login</h2></div>
+      <span class="tag {{ 'ok' if logged_in }}">{{ 'Logged in' if logged_in else ('Not set' if not has_password else 'Logged out') }}</span></div>
+    {% if not has_password %}
+      <p class="muted">Set a password once. Logging in turns the demo off and shows your own data.</p>
+      <form method="post" action="{{ url_for('main.settings_password') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="row">
+          <div><label for="pn">Password</label><input id="pn" name="new" type="password" autocomplete="new-password" minlength="8" required></div>
+          <div><label for="pa">Again</label><input id="pa" name="again" type="password" autocomplete="new-password" minlength="8" required></div>
+        </div>
+        <p style="margin-top:12px"><button class="primary">{{ icon('lock', 'sm') }} Set password</button></p>
+      </form>
+    {% elif not logged_in %}
+      <p class="muted">Log in to see your own data. The demo is shown until then.</p>
+      <p><a class="btn primary" href="{{ url_for('main.login', next=url_for('main.settings')) }}">{{ icon('lock', 'sm') }} Log in</a></p>
+    {% else %}
+      <details class="add-link">
+        <summary>Change the password</summary>
+        <form method="post" action="{{ url_for('main.settings_password') }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label for="pc">Current password</label><input id="pc" name="current" type="password" autocomplete="current-password" required>
+          <div class="row">
+            <div><label for="pn">New</label><input id="pn" name="new" type="password" autocomplete="new-password" minlength="8" required></div>
+            <div><label for="pa">Again</label><input id="pa" name="again" type="password" autocomplete="new-password" minlength="8" required></div>
+          </div>
+          <p style="margin-top:12px"><button class="primary">Change</button></p>
+        </form>
+      </details>
+      <form method="post" action="{{ url_for('main.logout') }}" style="margin-top:12px">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Log out</button></form>
+    {% endif %}
+    <p class="hint">Only a hash of the password is kept, on this computer. Five wrong attempts lock the login for five minutes.</p>
+  </section>
+  {% endif %}
+
+  <section class="card cat-class" id="data">
     <div class="card-head"><div class="title">{{ icon('plug') }}<h2>Your data</h2></div>
       <span class="tag {{ '' if is_demo else 'ok' }}">{{ 'Demo' if is_demo else 'Your own' }}</span></div>
     {% if is_demo %}
@@ -23,15 +60,25 @@
       <ul class="data-list">
         <li><span class="grow"><strong>Timetable</strong><span class="sub">Lukkarikone</span></span>
           {% if tt_links %}{{ log(logs['timetable']) }}{% else %}<span class="tag">Not set up</span>{% endif %}</li>
+        {% if not tt_links %}<li class="once"><form method="post" action="{{ url_for('main.settings_timetable') }}" class="row">
+          <input name="link" placeholder="Lukkarikone: your timetable, Export (iCal), the link" autocomplete="off" aria-label="Timetable link" required>
+          <button class="primary">Save</button></form></li>{% endif %}
         <li><span class="grow"><strong>Deadlines</strong><span class="sub">Moodle calendar</span></span>
           {% if cal_links %}{{ log(logs['moodle-calendar']) }}{% else %}<span class="tag">Not set up</span>{% endif %}</li>
+        {% if not cal_links %}<li class="once"><form method="post" action="{{ url_for('main.settings_moodle_calendar') }}" class="row">
+          <input name="link" placeholder="Moodle: Calendar, Export calendar, Get calendar URL" autocomplete="off" aria-label="Moodle calendar link" required>
+          <button class="primary">Save</button></form></li>{% endif %}
         <li><span class="grow"><strong>Metropolia's pages</strong><span class="sub">Metro Helpdesk</span></span>
           <span class="tag {{ 'ok' if owner_pages }}">{{ 'On' if owner_pages else 'Off' }}</span></li>
+        {% if not owner_pages and logged_in %}<li class="once"><form method="post" action="{{ url_for('main.settings_metropolia') }}" class="row">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="on" value="1">
+          <input name="contact" type="email" value="{{ owner_contact }}" placeholder="Your contact address (sent with every request)" aria-label="Contact address" required>
+          <button class="primary">Switch on</button></form></li>{% endif %}
         <li><span class="grow"><strong>Study record</strong><span class="sub">OMA</span></span>
           <span class="tag">Waiting for Metropolia</span></li>
       </ul>
+      <p class="hint">Each link is given once and stored encrypted; it is never shown again.</p>
     {% endif %}
-    <p class="hint">Set up once from the terminal: <span class="code">flask --app app setup</span>. Links are stored encrypted.</p>
   </section>
 
   <section class="card cat-study">

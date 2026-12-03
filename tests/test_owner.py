@@ -160,3 +160,26 @@ def test_setup_once_from_the_terminal(app, monkeypatch):
     from metro import moodle, timetable
     from metro.links import urls
     assert len(urls(timetable.KEY)) == 1 and len(moodle.calendar_links()) == 1
+
+
+def test_the_password_from_settings(owned):
+    """The first password is set in Settings (then logged in); changing it asks the current one; only the hash is kept."""
+    from metro import owner
+    c = owned.test_client()
+    page = c.get('/settings').get_data(as_text=True)
+    assert 'Set password' in page and 'Your login' in page
+    t = _csrf(c, '/settings')
+    assert 'not the same' in c.post('/settings/password', data={'csrf': t, 'new': 'correct horse', 'again': 'other horse'},
+                                     follow_redirects=True).get_data(as_text=True)
+    c.post('/settings/password', data={'csrf': t, 'new': 'correct horse', 'again': 'correct horse'})
+    assert owner.has_password() and 'correct horse' not in open(owned.config['OWNER_FILE'], encoding='utf-8').read()
+    page = c.get('/settings').get_data(as_text=True)
+    assert 'Logged in' in page and 'Lukkarikone: your timetable' in page               # straight to adding the links
+    t = _csrf(c, '/settings')
+    assert 'Wrong password' in c.post('/settings/password', data={'csrf': t, 'current': 'nope nope', 'new': 'battery staple',
+                                                                   'again': 'battery staple'}, follow_redirects=True).get_data(as_text=True)
+    c.post('/settings/password', data={'csrf': t, 'current': 'correct horse', 'new': 'battery staple', 'again': 'battery staple'})
+    assert owner.check('battery staple')[0]
+    other = owned.test_client()                                    # someone else cannot replace a set password
+    other.post('/settings/password', data={'csrf': _csrf(other, '/settings'), 'new': 'evil evil1', 'again': 'evil evil1'})
+    assert owner.check('battery staple')[0]
