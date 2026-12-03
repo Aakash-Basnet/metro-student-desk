@@ -109,8 +109,8 @@ def view(today=None):
         start = today + timedelta(days=starts)
         c['offer'] = {'start': start.strftime('%d %b %Y'), 'end': (start + timedelta(days=110)).strftime('%d %b %Y'),
                       'language': lang, 'seats': seats,
-                      'signup_to': (today + timedelta(days=closes)).strftime('%a %d %b') if closes is not None else '',
-                      'closes_in': closes}
+                      'signup_to': _closes(today, closes).strftime('%a %d %b') if closes is not None else '',
+                      'closes_in': (_closes(today, closes) - today).days if closes is not None else None}
         nxt.append(c)
     waiting = [c for c in nxt if c['status'] in ('signup', 'pending')]
     later = [c for c in nxt if c['status'] not in ('signup', 'pending')]
@@ -164,6 +164,27 @@ OFFERINGS = [
 ]
 
 
+# Metropolia's course registration windows from the Student's Guide (month, day): spring courses 1-15 Dec, summer 8-28 Mar,
+# autumn 4-17 May. Inside one, the mock's deadlines follow the real one; outside, they are counted from today (never stale).
+REGISTRATION = [((12, 1), (12, 15)), ((3, 8), (3, 28)), ((5, 4), (5, 17))]
+
+
+def window_end(today=None):
+    """The last day of the registration window open today, else 13 days from today."""
+    from datetime import date
+    today = today or clock.today()
+    for (m1, d1), (m2, d2) in REGISTRATION:
+        start, end = date(today.year, m1, d1), date(today.year, m2, d2)
+        if start <= today <= end:
+            return end
+    return today + timedelta(days=13)
+
+
+def _closes(today, days):
+    """A signup deadline: an offset from the window's end (13 = the end itself); a closed one stays counted from today."""
+    return today + timedelta(days=days) if days < 0 else window_end(today) + timedelta(days=days - 13)
+
+
 def offerings(today=None):
     """The offering as dicts, with the signup window as real dates."""
     today = today or clock.today()
@@ -171,7 +192,7 @@ def offerings(today=None):
     out = []
     for code, name, cr, module, in_plan, opens, closes, lang, seats, slots, needs in OFFERINGS:
         out.append({'code': code, 'name': name, 'credits': cr, 'module': names[module], 'module_key': module,
-                    'in_plan': in_plan, 'opens': today + timedelta(days=opens), 'closes': today + timedelta(days=closes),
+                    'in_plan': in_plan, 'opens': today + timedelta(days=opens), 'closes': _closes(today, closes),
                     'language': lang, 'seats': seats, 'slots': slots, 'needs': needs, 'already': ALREADY.get(code, '')})
     return out
 

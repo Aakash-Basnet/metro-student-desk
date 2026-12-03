@@ -581,6 +581,9 @@ def _data_first(text):
     """A question that clearly asks for the student's own data: the code runs that tool first, so the model cannot answer it
     from the guide pages instead (measured: "When is my next exam?" went to the knowledge search)."""
     low = text.lower()
+    wanted = action_wanted(text)
+    if wanted and wanted != 'mark_assignment_done':
+        return None              # "remind me on Friday ... study room" is a request to DO something, not a question about classes
     day = re.search(r'\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b', low)
     if re.search(r'\b(summar\w*|overview)\b.*\bweek\b|\bweek\b.*\b(summar\w*|overview)\b|\b(what does|how does) my week look\b', low):
         start, days = _week_start(text)
@@ -589,7 +592,7 @@ def _data_first(text):
         return 'sync_status', {}
     if re.search(r'\bwhat (should|can|do) i (do|work on)\b.*\b(today|tonight|now|this evening)\b', low):
         return 'study_today', {}
-    if day and re.search(r'\b(class|classes|lessons?|lectures?|room|free|teaching|timetable|schedule)\b', low):
+    if day and re.search(r'\b(class|classes|lessons?|lectures?|free|teaching|timetable|schedule)\b|\b(what|which) room\b|\broom is\b', low):
         return 'classes', {'date': day.group(1)}
     if re.search(r'\broad ?maps?\b', low) and re.search(r'\b(next|learn next|study next|going|how far|progress)\b', low) \
             and not re.search(r'\b(make|build|create|generate)\b', low):
@@ -614,7 +617,7 @@ def _data_first(text):
             and re.search(r'\b(next (semester|term|spring|autumn)|courses?)\b', low)
             and re.search(r'\b(what|which|should|advice|advise|recommend)\b', low)
             and not re.search(r'\b(exchange|erasmus|academic year|union)\b', low)):
-        return 'registration_advice', {}
+        return 'registration_advice', {'focus': 'not'} if re.search(r"\b(can't|cannot|can not|not possible|why not|unable)\b", low) else {}
     if re.search(r'\boma\b|study record|my grades?|grade average|average grade|which courses did i pass|what have i passed|signups?\b', low):
         return 'oma_record', {}
     if re.search(r'\b(sync|synced|syncing|connected|last update[d]?|is the (ai|model) (running|on))\b', low):

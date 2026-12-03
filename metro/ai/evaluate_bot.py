@@ -43,6 +43,8 @@ def score(case, reply):
     text = f'{answer} {_card_text(reply.get("cards"))}'.lower()
     if not any(e.lower() in text for e in case['expect']):
         return False, f"the answer lacks {' / '.join(case['expect'])}"
+    if case.get('lead') and not any(e.lower() in answer.lower() for e in case['lead']):
+        return False, f"the first line lacks {' / '.join(case['lead'])}"      # the card may be right while the sentence is not
     if case.get('cites') and not reply.get('sources'):
         return False, 'no source cited'
     return True, ''

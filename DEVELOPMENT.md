@@ -87,6 +87,9 @@ I was already working on a larger personal project with a study and planning par
 - **The advisor's first runs:** the model left 7 of 20 credits unused while the module missing the most went short, and once
   called a course still running "completed". The check now fills the room with the next best course that fits (and marks it
   "added by the check"), course codes in a reason become names, and a running course is said to be finishing this semester.
+- **A final full check from a fresh clone** found two more: "Remind me on Friday at 3pm to book a study room" was read as a
+  question about Friday's classes ("room"), and "Which courses can't I register for?" listed the picks. The test set had missed
+  both, because the right words were in the cards; it now also checks the first line of the answer.
 - **A keyword match on one common word counted as an answer:** "How do I apply for a resit?" matched pages about *applying*.
   A keyword-only match is now not enough when half or more of the question's words appear nowhere in the sources.
 
@@ -116,7 +119,7 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 ## Testing
 
-- 96 automated tests (pytest) cover:
+- 98 automated tests (pytest) cover:
   - parsing the calendars, the Moodle sync and the duplicate checks;
   - the date checks on AI plans (with a fake model);
   - the roadmap assembly;

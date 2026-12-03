@@ -66,3 +66,16 @@ def test_the_page_and_the_assistant(app, client):
     assert bot._data_first('What should I sign up for next semester?') == ('registration_advice', {})
     assert bot._data_first('Which courses should I take next spring?') == ('registration_advice', {})
     assert bot._data_first('How do I enrol for the academic year?') is None
+
+
+def test_found_in_the_full_check(app):
+    """2026-12-03: a reminder request was taken over by the classes route; "can't I register" listed the picks; the mock's
+    deadline drifted a day from Metropolia's real registration window."""
+    assert bot._data_first('Remind me on Friday at 3pm to book a study room') is None       # an action, not a read
+    assert bot._data_first('What room is my databases class in on Monday?') == ('classes', {'date': 'monday'})
+    assert bot._data_first("Which courses can't I register for next spring, and why?") == ('registration_advice', {'focus': 'not'})
+    from metro import oma_demo
+    assert oma_demo.window_end(date(2026, 12, 3)) == date(2026, 12, 15)      # inside the real window: its real end
+    assert oma_demo.window_end(date(2027, 1, 10)) == date(2027, 1, 23)       # outside: counted from today
+    c = advisor.check(date(2026, 12, 3))
+    assert {p['closes'] for p in c['possible'] if p['name'] != 'Cloud Services'} == {date(2026, 12, 15)}

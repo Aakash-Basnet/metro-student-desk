@@ -20,3 +20,10 @@ def test_scoring():
     assert not evaluate_bot.score(refuse, {'answer': 'Park behind building A.'})[0]
     cites = {'q': 'Erasmus?', 'tool': 'search_knowledge', 'expect': ['540'], 'cites': True}
     assert not evaluate_bot.score(cites, {'answer': '540 euros', 'tools': ['search_knowledge']})[0]       # no source
+
+
+def test_the_first_line_can_be_required():
+    case = {'q': 'Remind me on Friday at 3pm to book a study room', 'tool': 'add_reminder', 'expect': ['15:00'], 'lead': ['Reminder']}
+    card = [{'type': 'confirm', 'text': 'Reminder added for Friday at 15:00'}]
+    assert not evaluate_bot.score(case, {'answer': '1 class tomorrow.', 'tools': ['add_reminder'], 'cards': card})[0]
+    assert evaluate_bot.score(case, {'answer': 'Reminder set: Friday at 15:00.', 'tools': ['add_reminder'], 'cards': card})[0]

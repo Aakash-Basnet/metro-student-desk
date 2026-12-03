@@ -152,7 +152,7 @@ def build(name, args, result):
         if nope:
             groups.append({'label': 'Not possible', 'cat': 'cat-plain', 'items': nope})
         return {'type': 'groups', 'title': 'Registration advice', 'icon': 'bot', 'cat': 'cat-study', 'count': len(picks),
-                'groups': groups, 'data': result}
+                'groups': groups, 'data': result, 'focus': (args or {}).get('focus', '')}
 
     if name == 'mark_assignment_done' and isinstance(result, dict):
         if result.get('ok'):
@@ -279,6 +279,9 @@ def code_lead(cards):
                     f"{d['target']} credits. The real OMA record is read once Metropolia allows it.")
         if c['title'] == 'Registration advice':
             d = c['data']
+            if c.get('focus') == 'not' and d['not_possible']:
+                return ('Not possible next semester: ' + '; '.join(f"{x['name']} ({x['why']})" for x in d['not_possible'])
+                        + '. On the OMA mock until Metropolia allows reading OMA.')
             names = ', '.join(p['name'] for p in d['picks'])
             first = min((p['closes'] for p in d['picks']), default='')
             return (f"Sign up for {names} ({d['total']} of {d['room']} cr){', the first signup closes ' + first if first else ''}. "
