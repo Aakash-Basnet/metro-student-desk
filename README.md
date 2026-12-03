@@ -4,7 +4,7 @@ A small Flask app that puts a Metropolia student's timetable, Moodle assignments
 
 ![A tour of every page of Metro Study Desk](screenshots/tour.gif)
 
-*Every page, recorded from the real app with the real local AI, on demo data (see [why demo data](#screenshots)).*
+*Every page, recorded from the real app with the real local AI, on the demo: the open view (see [why demo data](#screenshots)).*
 
 ## At a glance
 
@@ -13,8 +13,8 @@ A small Flask app that puts a Metropolia student's timetable, Moodle assignments
 | **Metropolia's problem** | Students who fall behind graduate late, and Metropolia's funding depends partly on completed degrees and graduation times. Guidance staff answer the same student-service questions again and again. And what a student needs is scattered over Lukkarikone, a Moodle page per course, the Student's Guide, the library and IT pages, and OMA. |
 | **The AI solution** | One local app that brings it together and acts on it: a plan for every deadline and a warning before a heavy week, what to study today, study roadmaps, a helpdesk that answers from the school's pages with its sources, an assistant that answers and acts, and a registration advisor that picks next semester's courses before the signup closes. |
 | **AI** | A local model (Qwen 3 4B through Ollama) with tool calling; hybrid RAG (SQLite FTS5 + bge-m3 vectors in FAISS, reciprocal rank fusion, HyDE). The code checks everything the model returns. Nothing leaves the computer. |
-| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 34 test questions about every page and the advisor, median 3 s. 98 automated tests. |
-| **Permissions** | Reading Metropolia's own pages, OMA and the Moodle token waits for Metropolia's answer, so those parts are switched off and a demo stands in. |
+| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 34 test questions about every page and the advisor, median 3 s. 103 automated tests. |
+| **Permissions** | Metropolia Communications **granted permission** (3 December 2026) to use Metropolia's public pages, on two conditions: a password-protected demo, and content refreshed frequently. Metro meets both ([how](#use-of-metropolias-content)). OMA and the Moodle token still wait for an answer, so they stay mocked. |
 | **Built with** | Python, Flask, Jinja, SQLite, FAISS, plain JavaScript; Ollama (qwen3:4b-instruct, bge-m3). |
 | **Try it** | [Quick start](#quick-start-the-demo): about five minutes, then the local AI plans the demo semester. |
 
@@ -50,9 +50,11 @@ The app reads the student's own data, with their own access:
 - the Lukkarikone iCal link;
 - Moodle's calendar export link.
 
-Metropolia's own pages and services that need its permission are **off until Metropolia allows them**, and a demo stands in:
-Metro Helpdesk answers from demo pages written for this app, and the Moodle token is switched off (the demo shows what it adds).
-Permission was requested from Metropolia: the IT helpdesk ticket is open, and communications forwarded the request to the web communications team.
+**The demo is the open view; your own data is behind a login.** Without logging in, Metro shows a made-up semester and 22
+sample pages. After the owner logs in, the demo is off: the real timetable and Moodle data, and Metropolia's real public pages
+for Metro Helpdesk. Metropolia Communications allowed using those pages for exactly this: a password-protected demo that is
+refreshed often ([how each condition is met](#use-of-metropolias-content)). OMA and the Moodle token are still waiting for the IT
+helpdesk's answer, so they stay mocked and switched off.
 
 From there a local model (Qwen 3 4B through [Ollama](https://ollama.com)) works on it. Nothing leaves the computer.
 
@@ -73,7 +75,7 @@ question ─┬─ keyword search (SQLite FTS5, BM25) ──┐
           └─ vector search (bge-m3, FAISS) ───────┴─ reciprocal rank fusion ─ top 5 passages ─ grounded answer ─ checked citations
 ```
 
-- **Sources:** 22 demo pages written for this app (`metro/rag/demo_pages.py`: a student guide, the library, IT services; their dates and numbers are made up, and every page says so) plus the student's own data. The crawler for Metropolia's public pages is in the code but **off until Metropolia allows it** (`METRO_REAL_SOURCES=1` turns it on). It reads slowly and politely: robots.txt and its Crawl-delay, 1.5 s between pages, the sitemap first, conditional requests with ETag / Last-Modified, a hash of the cleaned text so an unchanged page is not indexed again. The repository contains none of Metropolia's text.
+- **Sources:** 22 demo pages written for this app (`metro/rag/demo_pages.py`: a student guide, the library, IT services; their dates and numbers are made up, and every page says so) plus the student's own data. Metropolia's public pages are used **only behind the owner's login**, with Metropolia's permission (see [Use of Metropolia's content](#use-of-metropolias-content)). It reads slowly and politely: robots.txt and its Crawl-delay, 1.5 s between pages, the sitemap first, conditional requests with ETag / Last-Modified, a hash of the cleaned text so an unchanged page is not indexed again. The repository contains none of Metropolia's text.
 - **Cleaning and chunking:** menus, footers, cookie banners and author lists are dropped; headings, paragraphs, lists and tables are kept. Chunks of about 300 words follow the headings, with 50 words of overlap.
 - **The vector store: FAISS.** The bge-m3 vectors go into a FAISS index (`IndexFlatIP`: exact inner product, which is the cosine
   for normalised vectors), keyed by chunk id. The index is saved to a file next to the database and reloaded; it is rebuilt
@@ -159,20 +161,20 @@ The pages, as grouped in the sidebar:
 - **Notifications** (off by default): a morning summary, a deadline-day alert, and a reminder at its time (reminders can have a time),
   in the browser while the app is open.
 - **Sources kept fresh, cheaply (once Metropolia allows its pages):** the crawler asks each site's sitemap which pages changed and reads only those (about a second when nothing changed), daily on its own (the wiki weekly).
-- **Demo data:** the switch at the top right of every page shows a made-up semester, or your own data again.
+- **Demo data and your data:** the demo is the open view; **Log in** (top right) turns it off and shows your own data; **Log out** brings the demo back.
 - **Settings:** connect the timetable and Moodle, the local AI, and preferences.
 - **Themes:** a mild light theme by default (palette #071b2b, #167d8d, #b9e4e8, #eeeeee), and a dark one or the system's when you pick it.
 
 ## Screenshots
 
-The screenshots and the tour use the demo data (the **Demo data** switch at the top right), which has its own database. Two
+The screenshots and the tour use the demo data: the open view, with its own database (logging in, top right, shows your own data). Two
 different reasons are behind the made-up data:
 
 | What you see | The real version reads | Why the screenshots show made-up data |
 | --- | --- | --- |
 | Timetable, classes, exams | Lukkarikone (its iCal export) | **Privacy.** It works with real data today; my own timetable does not belong in a public repo. |
 | Deadlines, assignments | Moodle (its calendar export) | **Privacy,** as above. |
-| Metro Helpdesk answers | Metropolia's public pages | **Permission pending.** 22 demo pages written for the app stand in. |
+| Metro Helpdesk answers | Metropolia's public pages | **Permission granted for a password-protected demo only**, so the public screenshots use 22 sample pages written for the app. |
 | Degree · From OMA | OMA (credits, the study plan, enrolments) | **Permission pending.** A mock with a made-up student. |
 | Handed-in status, a course's weeks | the Moodle token | **Permission pending.** The demo shows what it would add. |
 
@@ -223,23 +225,28 @@ Without Ollama the app still runs: the same features work on plain rules, and th
 ## Use your own data
 
 ```bash
-flask --app app run                 # your own app (instance/metro.db), http://127.0.0.1:5000
+flask --app app set-password      # once: your password (only its hash is kept, in instance/, never in git)
+flask --app app run               # http://127.0.0.1:5000: the demo until you press Log in
 ```
 
-Open **Settings** and add:
+Log in (top right): the demo is off and your own data is shown. Open **Settings** and add:
 - **Timetable:** Lukkarikone, your timetable, Export (iCal). One link per timetable (your group, an elective…).
 - **Moodle deadlines:** Moodle, Calendar, Export calendar, All events, Get calendar URL. Several links are fine.
 - **Moodle token: off until Metropolia allows it.** It would give handed-in status, grades and course pages; the demo shows
   what it adds (`METRO_MOODLE_TOKEN=1` turns it on).
 
 The links are encrypted with a key in `instance/`; the page shows only their site and last characters, and an error never
-repeats a link. The **Demo data** switch at the top right shows the demo semester, or your own data again; the two never mix.
+repeats a link. Log out, and the demo is shown again; the two never mix.
+
+**Metropolia's public pages** (with Metropolia's permission, for your own password-protected copy): in Settings, logged in, give
+the crawler your contact address and switch them on (or `flask --app app metropolia-pages on --contact you@metropolia.fi`), then
+press **Read everything** on Metro Helpdesk. They are used only while you are logged in.
 If demo rows ever got into your own data: `flask --app app clean-demo` (a backup is made first).
 
 ## Tests and evaluations
 
 ```bash
-python -m pytest                    # 98 tests; no model needed
+python -m pytest                    # 103 tests; no model needed
 flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR, keyword vs semantic vs hybrid (+ rerank, + HyDE)
 flask --app demo ai-eval            # the assistant's 34 questions (needs Ollama; runs on a copy of the demo)
 ```
@@ -256,6 +263,7 @@ metro/
   planner.py           assignments by date, exams, class bars, the four-week look ahead, the degree
   transcript.py        transcript lines -> passed courses
   oma_demo.py          the Degree page's From OMA tab: a mock with made-up data until Metropolia allows reading OMA
+  owner.py             the owner's login (a salted hash, a lock after wrong attempts): it turns the demo off
   sync.py              runs every source, then the AI tasks; the background loop
   ai/llm.py            the Ollama client (JSON answers and tool-calling chat)
   ai/tasks.py          AI tasks: assignment plans, reminders, what to study today
@@ -264,7 +272,7 @@ metro/
   ai/advisor.py        the registration advisor: the rules checked by code, the choice by the model, checked again
   ai/evaluate_bot.py   the assistant's test set (eval_assistant.json) and its scoring
   ai/blocks.py         the assistant's answers as organised cards, built from the tools' real results
-  rag/sources.py       Metropolia's public sources and the crawl rules (off until allowed)
+  rag/sources.py       Metropolia's public sources, the crawl rules and the crawler's identity (used only behind the login)
   rag/demo_pages.py    the demo pages Metro Helpdesk uses meanwhile
   rag/ingest.py        the polite crawler (robots.txt, sitemap, ETag, content hash), in a background thread
   rag/clean.py         HTML to sections of text: page chrome dropped, headings kept
@@ -276,8 +284,25 @@ metro/
   rag/mydata.py        the student's own courses, assignments, roadmaps and degree as documents
   rag/evaluate.py      Recall@3 and MRR over eval_set.json
   templates/, static/  server-rendered pages; one stylesheet with a dark and a light theme; no framework
-tests/                 98 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
+tests/                 103 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
 ```
+
+## Use of Metropolia's content
+
+Metropolia Communications allowed using Metropolia's public web content in this student project (3 December 2026), under the
+conditions I described and two of theirs. How each one is met:
+
+| Condition | How Metro meets it |
+| --- | --- |
+| Only public pages, nothing behind a login | The crawler reads only the Student's Guide, the library guides and the IT Services wiki, by an allow list |
+| Follow robots.txt | Every URL is checked against robots.txt; its Crawl-delay is followed |
+| Slowly, 1–2 seconds a request | 1.5 s between requests, longer where robots.txt asks |
+| A clearly identified crawler with a contact address | The User-Agent names Metro Study Desk and carries the owner's contact address; it will not crawl without one |
+| Credit Metropolia; link to the original page | Every answer links to its source page; the Helpdesk names Metropolia as the source |
+| No staff names or contact details in bulk | Author lists and staff pages are skipped |
+| Non-commercial, a demo, not a public service | It runs on the owner's computer; there is no hosted service |
+| **Access-restricted, at least password-protected** (theirs) | Metropolia's pages are used only after the owner logs in. The password is set from a terminal and kept only as a salted hash; five wrong attempts lock the login; it cannot be opened without a password set. The public repository contains none of Metropolia's text, and its screenshots use the sample pages |
+| **Refreshed frequently** (theirs) | Every source is checked for changes daily (the sitemap and HTTP caching headers), and this cannot be switched off while the pages are on. A page not refreshed for a week is left out of answers |
 
 ## Privacy
 
@@ -285,14 +310,14 @@ tests/                 98 pytest tests: parsing, sync, planning checks, the road
 - Teachers' names from the timetable are not stored.
 - Moodle files are not downloaded.
 - OMA (Peppi) is not read. It has no export, so the transcript is pasted by the student. The Degree page's From OMA tab is a mock with a made-up student.
-- Nothing that needs Metropolia's permission runs: OMA is not read, Metropolia's pages are not crawled (demo pages stand in), and the Moodle token is off. When allowed, the crawler reads only public pages and skips author lists and blog posts (no staff names in bulk). The student's own data is indexed and embedded on this computer only.
+- The student's own data and Metropolia's pages are shown only after the owner logs in; without a login, Metro shows the demo.
+- OMA is not read and the Moodle token is off: both still wait for Metropolia's answer. The crawler reads only public pages and skips author lists and blog posts (no staff names in bulk). The student's own data is indexed and embedded on this computer only.
 
 ## What is next
 
 - **OMA (student services):** waiting for Metropolia's answer on whether reading one's own OMA pages is allowed. The Degree page's From OMA tab shows, with made-up data, what it would give: the courses running now, the signups that need the student, the grades by semester with their teachers and parts, and what is left by module.
-- **Metropolia's own pages for Metro Helpdesk:** the Student's Guide, the library guides and the IT Services wiki, once Metropolia
-  allows it (the crawler is ready; one setting turns it on). The curricula (opinto-opas) stay out: they answer every request with
-  a browser check.
+- **More of Metropolia's pages for Metro Helpdesk:** the main website and Finnish pages, within the same permission. The curricula
+  (opinto-opas) stay out: they answer every request with a browser check.
 - **A Moodle token** (already in the code, switched off): it would add handed-in status, grades and every course's page, once
   Metropolia allows it. This setup uses the calendar export link, which every student can make.
 - **Lunch on campus:** Sodexo's open weekly menu feed for the Myllypuro and Myyrmäki restaurants (checked: it gives the week's

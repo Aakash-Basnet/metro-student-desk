@@ -254,7 +254,7 @@ def register(app):
         else:
             click.echo('No roadmap: the local AI is not running (start Ollama and seed again).')
         from .rag import demo_pages, mydata, sources
-        if reset and not sources.real_on():   # the demo never keeps pages of sources not in use (e.g. a copy of the real pages)
+        if reset and not sources.in_use():   # the demo never keeps pages of sources not in use (e.g. a copy of the real pages)
             keep = {s['key'] for s in sources.shown()} | {'my-data'}
             from .rag import index
             for r in query('SELECT url, source FROM kb_documents'):
@@ -274,9 +274,11 @@ def register(app):
         """Read the public Metropolia pages (slowly), then embed the new chunks. Only with METRO_REAL_SOURCES=1 (permission)."""
         from .rag import index, ingest
         from .rag.sources import real_on
+        from flask import g
+        g.real_only = True
         if not real_on():
-            raise click.ClickException("Reading Metropolia's pages is off until Metropolia allows it (set METRO_REAL_SOURCES=1 "
-                                       "then). Use 'flask kb demo' for the demo pages.")
+            raise click.ClickException("Metropolia's pages are switched off: flask --app app metropolia-pages on --contact you@... "
+                                       "(only behind your password). Use 'flask kb demo' for the demo pages.")
 
         def show(name, done, total, url):
             click.echo(f'  {name} {done}/{total} {url}')
@@ -346,6 +348,30 @@ def register(app):
         click.echo(f"retrieval: {r['retrieval']['mode']} {r['retrieval']['signals']}")
         for c in r['retrieval']['chunks']:
             click.echo(f"  {c['id']} kw={c['keyword_rank']} vec={c['vector_rank']} cos={c['cosine']} rrf={c['rrf']}  {c['title']}")
+
+    @app.cli.command('set-password')
+    def set_password_cmd():
+        """Set the owner's password (asked twice, never shown). Logging in turns the demo off and your real data on."""
+        from . import owner
+        pw = click.prompt('New password', hide_input=True, confirmation_prompt=True)
+        try:
+            owner.set_password(pw)
+        except ValueError as e:
+            raise click.ClickException(str(e))
+        click.echo('Password set (only its hash is kept, in instance/owner.json).')
+
+    @app.cli.command('metropolia-pages')
+    @click.argument('state', type=click.Choice(['on', 'off']))
+    @click.option('--contact', default=None, help="The crawler's contact address, sent with every request.")
+    def metropolia_pages_cmd(state, contact):
+        """Switch Metropolia's public pages on or off for Metro Helpdesk (used only behind the owner's login)."""
+        from . import owner
+        if state == 'on' and not (contact or owner.contact()):
+            raise click.ClickException('Give the crawler a contact address: --contact you@metropolia.fi')
+        if state == 'on' and not owner.has_password():
+            raise click.ClickException('Set a password first (flask --app app set-password): the pages may only be shown behind it.')
+        owner.set_pages(state == 'on', contact, granted='2026-12-03' if state == 'on' else None)
+        click.echo(f"Metropolia's pages: {state}." + (' Log in, then press "Read everything" on Metro Helpdesk.' if state == 'on' else ''))
 
     @app.cli.command('ai-eval')
     def ai_eval():

@@ -91,6 +91,8 @@
           <form method="post" action="{{ url_for('main.knowledge_forget') }}"><button class="small">Remove</button></form></div>
       {% endif %}
       {% if real %}
+        <p class="hint credit">{{ icon('globe', 'sm') }} Source pages: Metropolia University of Applied Sciences, used with permission.
+          Checked for changes daily; a page not refreshed for a week is left out of answers.</p>
       {% for s in skipped %}
         <div class="src-row"><span><strong class="muted">{{ s.name }}</strong><span class="sub">Left out: the site blocks simple readers</span></span><span class="tag">skipped</span></div>
       {% endfor %}

@@ -17,8 +17,11 @@ bp = Blueprint('main', __name__)
 def common():
     late = query("SELECT COUNT(*) AS n FROM assignments WHERE status = 'open' AND due IS NOT NULL AND due < ?",
                  (clock.iso(clock.now()),), one=True)['n']
+    from . import owner
+    login_on = bool(current_app.config.get('OWNER_LOGIN'))
     return {'ai': llm.status(), 'today': clock.today(), 'nav': request.endpoint, 'late_count': late,
-            'is_demo': demo_on(), 'demo_fixed': bool(current_app.config.get('DEMO'))}
+            'is_demo': demo_on(), 'demo_fixed': bool(current_app.config.get('DEMO')),
+            'login_on': login_on, 'logged_in': login_on and owner.logged_in(), 'csrf': owner.csrf_token()}
 
 
 def back(default='main.today'):
@@ -505,7 +508,7 @@ def knowledge():
     except Exception:  # noqa: BLE001 - the page still shows
         pass
     stats = index.stats()
-    real = sources.real_on()
+    real = sources.in_use()
     shown = sources.shown()
     # pages of sources not in use now (the real Metropolia pages, read before the crawler was turned off): shown, with Remove
     keep = {s['key'] for s in shown} | {'my-data'}
@@ -546,10 +549,13 @@ def knowledge_crawl():
     from .rag import ingest
     keys = request.form.getlist('source') or None
     full = request.form.get('full') == '1'
-    from .rag.sources import real_on
-    if not real_on():
-        flash("Reading Metropolia's pages is off until Metropolia allows it. The demo pages are used instead.")
+    from .rag.sources import in_use, user_agent
+    if not in_use():
+        flash("Metropolia's pages are used only behind your login, once switched on in Settings. The demo pages are used now.")
         return redirect(url_for('main.knowledge'))
+    if 'contact:' not in user_agent():
+        flash("Give the crawler a contact address in Settings first: it is sent with every request.")
+        return redirect(url_for('main.settings') + '#metropolia')
     if ingest.start(current_app._get_current_object(), keys, full=full):
         flash('Reading every page again in the background (slow on purpose: 1.5–10 s between pages).' if full else
               'Checking what changed: only new and changed pages are read.')
@@ -640,8 +646,9 @@ def assistant_clear():
 
 @bp.get('/settings')
 def settings():
+    from . import owner
     return render_template(
-        'settings.html', tt_links=timetable.saved(), cal_links=moodle.calendar_links(), has_token=bool(moodle.token()), token_allowed=moodle.token_allowed(),
+        'settings.html', owner_pages=owner.pages_on(), owner_contact=owner.contact(), tt_links=timetable.saved(), cal_links=moodle.calendar_links(), has_token=bool(moodle.token()), token_allowed=moodle.token_allowed(),
         moodle_url=moodle.base_url(),
         logs={s: last_sync(s) for s in ('timetable', 'moodle', 'moodle-calendar', 'ai-tasks')},
         s={k: setting(k, d) for k, d in (('waking_hours', 16), ('target_credits', 240), ('timezone', clock.DEFAULT_TZ),
@@ -763,9 +770,56 @@ def notify_today():
                                    'url': f"/assignments#a-{a['id']}"} for a in today_due]})
 
 
+@bp.route('/login', methods=['GET', 'POST'])
+def login():
+    """The owner's login: it turns the demo off and the real data on (and Metropolia's pages, when switched on)."""
+    from . import owner
+    if request.method == 'POST':
+        if not owner.csrf_ok(request.form.get('csrf')):
+            flash('The form expired: try again.')
+            return redirect(url_for('main.login'))
+        ok, why = owner.check(request.form.get('password', ''))
+        if ok:
+            owner.log_in()
+            flash('Logged in: your own data is shown. The demo is off until you log out.')
+            nxt = request.form.get('next') or ''
+            return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else url_for('main.today'))
+        flash(why)
+        return redirect(url_for('main.login'))
+    return render_template('login.html', has_password=owner.has_password(), next=request.args.get('next', ''))
+
+
+@bp.post('/logout')
+def logout():
+    from . import owner
+    if owner.csrf_ok(request.form.get('csrf')):
+        owner.log_out()
+        flash('Logged out: the demo is shown.')
+    return redirect(url_for('main.today'))
+
+
+@bp.post('/settings/metropolia')
+def settings_metropolia():
+    """Metropolia's public pages for Metro Helpdesk: on or off, and the crawler's contact (owner only)."""
+    from . import owner
+    if demo_on() or not owner.csrf_ok(request.form.get('csrf')):
+        flash('Log in first: Metropolia\'s pages are only used behind your password.')
+        return redirect(url_for('main.login'))
+    on = request.form.get('on') == '1'
+    contact = request.form.get('contact', '').strip()
+    if on and not (contact or owner.contact()):
+        flash("Give the crawler a contact address: it is sent with every request, as promised to Metropolia.")
+        return redirect(url_for('main.settings') + '#metropolia')
+    owner.set_pages(on, contact or None, granted='2026-12-03' if on else None)
+    flash("Metropolia's pages: on. Open Metro Helpdesk and press Read everything." if on else "Metropolia's pages: off.")
+    return redirect(url_for('main.settings') + '#metropolia')
+
+
 @bp.post('/demo')
 def demo_toggle():
-    """The switch: show the demo, or your own data again. Nothing is deleted; the demo is filled the first time."""
+    """The switch (tests and setups without a login): show the demo, or your own data again. Nothing is deleted."""
+    if current_app.config.get('OWNER_LOGIN'):
+        return redirect(url_for('main.login'))     # with a login, the login is the switch
     on = not demo_on()
     set_demo(on)
     if on:

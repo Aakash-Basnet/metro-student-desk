@@ -41,7 +41,13 @@ I was already working on a larger personal project with a study and planning par
   - OMA has no export, so it is not read until Metropolia answers whether that is allowed.
   - The curricula site answers automated readers with a browser check, so it is left out rather than worked around.
   - Public pages are read slowly and follow robots.txt.
-- **Nothing that needs permission runs until Metropolia allows it.** I asked Metropolia (IT helpdesk and communications) about
+- **Permission, then built to its conditions.** Metropolia Communications allowed using Metropolia's public pages (3 December
+  2026) for a password-protected demo, refreshed frequently. So the demo became the open view and the real data moved behind
+  a login: a salted password hash kept outside git, a lock after wrong attempts, no way in without a password set. The daily
+  change check cannot be switched off while the pages are on, a page not refreshed for a week is left out of answers, and the
+  crawler sends the owner's contact address and refuses to run without one. The README lists every condition next to how
+  it is met.
+- **Nothing that needs permission ran before Metropolia allowed it.** I asked Metropolia (IT helpdesk and communications) about
   reading its pages and OMA. Both requests were received (the helpdesk ticket is open, and communications forwarded it to the
   web communications team) but not answered before submitting, so the crawler and the Moodle token are switched off and the
   Helpdesk answers from 22 demo pages written for the app. The crawler stays in the code; one setting turns it on once allowed.
@@ -119,7 +125,7 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 ## Testing
 
-- 98 automated tests (pytest) cover:
+- 103 automated tests (pytest) cover:
   - parsing the calendars, the Moodle sync and the duplicate checks;
   - the date checks on AI plans (with a fake model);
   - the roadmap assembly;

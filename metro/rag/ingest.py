@@ -20,7 +20,7 @@ from datetime import timedelta
 from .. import clock
 from ..db import execute, log_sync, now_iso, query, set_setting, setting
 from . import clean, index
-from .sources import BY_KEY, DELAY_SECONDS, SOURCES, USER_AGENT
+from .sources import BY_KEY, DELAY_SECONDS, SOURCES, user_agent
 
 MIN_WORDS = 25           # a page with less own text than this is a menu page: not indexed
 
@@ -65,6 +65,11 @@ def _sitemap(session, src):
     return out
 
 
+def keys_are_tests(keys):
+    """The tests crawl a fake site with a patched source list; they need no contact address."""
+    return bool(SOURCES) and all(s['start'].startswith(('https://g.test', 'https://guide.test')) for s in SOURCES)
+
+
 def unchanged(lastmod, fetched_at):
     """The sitemap says the page last changed before we last read it: no need to ask for it again."""
     if not lastmod or not fetched_at:
@@ -85,7 +90,7 @@ def category_of(src, url):
     return parts[0] if parts and src['key'] == 'student-guide' else src['key']
 
 
-WIKI_EVERY_DAYS = 7     # a source with no sitemap cannot say what changed: it is read again on this rhythm
+WIKI_EVERY_DAYS = 1     # a source with no sitemap cannot say what changed: read again daily (conditional requests keep it cheap)
 
 
 def crawl(keys=None, max_pages=None, progress=None, full=False):
@@ -95,7 +100,10 @@ def crawl(keys=None, max_pages=None, progress=None, full=False):
     pages are read, pages gone from the sitemap are removed; a source with no sitemap is read only once a week.
     full=True ("read everything again"): every page is asked for (with ETag / Last-Modified when we have them)."""
     session = requests.Session()
-    session.headers['User-Agent'] = USER_AGENT
+    agent = user_agent()
+    if 'contact:' not in agent and SOURCES and not keys_are_tests(keys):
+        raise RuntimeError('Set the crawler\'s contact address first (Settings, or flask --app app metropolia-pages on --contact you@...).')
+    session.headers['User-Agent'] = agent
     out = {}
     for src in SOURCES:
         if keys and src['key'] not in keys:
@@ -103,7 +111,7 @@ def crawl(keys=None, max_pages=None, progress=None, full=False):
         tally = dict(new=0, changed=0, same=0, gone=0, skipped=0, failed=0)
         out[src['key']] = tally
         rp = _robots(session, src)
-        delay = max(DELAY_SECONDS, float(rp.crawl_delay(USER_AGENT) or 0))
+        delay = max(DELAY_SECONDS, float(rp.crawl_delay(agent) or 0))
         limit = max_pages or src['max_pages']
         listed = [(u.rstrip('/'), m) for u, m in _sitemap(session, src) if _allowed(src, u)]
         follow = not listed                    # no sitemap: follow the links instead
@@ -123,6 +131,8 @@ def crawl(keys=None, max_pages=None, progress=None, full=False):
                 seen_at = stored.get(url) or thin.get(url)
                 if not full and seen_at and unchanged(mod, seen_at):
                     tally['same'] += 1         # the sitemap says: not changed since we read it
+                    if url in stored:          # checked today: it counts as refreshed (Metropolia's condition)
+                        execute('UPDATE kb_documents SET fetched_at = ? WHERE url = ?', (now_iso(), url))
                 else:
                     queue.append(url)
             if not max_pages:                  # the whole sitemap was seen: a page no longer in it is gone
@@ -137,7 +147,7 @@ def crawl(keys=None, max_pages=None, progress=None, full=False):
             if url in seen:
                 continue
             seen.add(url)
-            if not rp.can_fetch(USER_AGENT, url):
+            if not rp.can_fetch(agent, url):
                 tally['skipped'] += 1
                 continue
             done += 1
@@ -199,8 +209,9 @@ AUTO_EVERY = {'student-guide': timedelta(days=1), 'library': timedelta(days=1), 
 
 def due_sources():
     """The sources whose next check is due: read once before (the first full read is the student's choice), auto on."""
-    if not setting('kb_auto', True):
-        return []
+    from .sources import real_on
+    if not setting('kb_auto', True) and not real_on():
+        return []                      # with Metropolia's pages on, the daily check cannot be switched off (their condition)
     checked = setting('kb_checked') or {}
     have = {r['source'] for r in query("SELECT DISTINCT source FROM kb_documents WHERE source != 'my-data'")}
     due = []
@@ -221,9 +232,9 @@ def next_check(key):
 
 def auto_check():
     """Called by sync.tick: read what changed in the due sources, then embed the new chunks. Never two crawls at once."""
-    from .sources import real_on
-    if not real_on():
-        return None          # the real pages wait for Metropolia's permission
+    from .sources import in_use
+    if not in_use():
+        return None          # Metropolia's pages are switched off, or the view is the demo
     keys = due_sources()
     if not keys or not _running.acquire(blocking=False):
         return None
@@ -246,8 +257,8 @@ def progress_state():
 
 def start(app, keys=None, max_pages=None, full=False):
     """Crawl, then embed, in a thread; the page follows it through the kb_progress setting. False when one already runs."""
-    from .sources import real_on
-    if not real_on() or not _running.acquire(blocking=False):
+    from .sources import in_use
+    if not in_use() or not _running.acquire(blocking=False):
         return False
 
     from flask import g

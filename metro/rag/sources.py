@@ -8,6 +8,16 @@ uses the demo pages (demo_pages.py). The crawler stays in the code; METRO_REAL_S
 import os
 
 USER_AGENT = 'MetroStudyDesk/0.1 (a student project; reads public pages slowly)'
+
+
+def user_agent():
+    """The crawler's identity, with the contact address from the owner's local settings (promised to Metropolia)."""
+    try:
+        from ..owner import contact
+        c = contact()
+    except RuntimeError:              # outside the app
+        c = ''
+    return f'{USER_AGENT[:-1]}; contact: {c})' if c else USER_AGENT
 DELAY_SECONDS = 1.5          # between two requests to the same site
 
 SOURCES = [
@@ -50,14 +60,27 @@ BY_KEY = {s['key']: s for s in SOURCES}
 
 
 def real_on():
-    """True only when the real Metropolia pages may be read (METRO_REAL_SOURCES=1)."""
-    return os.environ.get('METRO_REAL_SOURCES') == '1'
+    """Metropolia's pages are switched on: by the owner (Settings, or flask metropolia-pages on) or METRO_REAL_SOURCES=1.
+    Permission from Metropolia Communications (2026-12-03): for a password-protected demo, refreshed frequently."""
+    if os.environ.get('METRO_REAL_SOURCES') == '1':
+        return True
+    try:
+        from ..owner import pages_on
+        return pages_on()
+    except RuntimeError:              # outside the app
+        return False
+
+
+def in_use():
+    """The real pages are used now: switched on, and the view is the real data (after the owner's login)."""
+    from ..db import demo_on
+    return real_on() and not demo_on()
 
 
 def shown():
-    """The sources the Helpdesk works with now: the real ones when allowed, else the demo pages."""
+    """The sources the Helpdesk works with now: Metropolia's pages when in use, else the demo pages."""
     from . import demo_pages
-    return SOURCES if real_on() else demo_pages.SOURCES
+    return SOURCES if in_use() else demo_pages.SOURCES
 
 
 def _names():

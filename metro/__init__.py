@@ -26,6 +26,10 @@ def create_app(test_config=None, demo=False):
     folder = os.path.dirname(app.config['DATABASE'])
     app.config.setdefault('DEMO_DATABASE', app.config['DATABASE'] if demo else os.path.join(folder, 'demo.db'))
     app.config.setdefault('MODE_FILE', os.path.join(folder, 'mode'))
+    app.config.setdefault('OWNER_FILE', os.path.join(folder, 'owner.json'))
+    app.config.setdefault('OWNER_LOGIN', not app.config.get('TESTING') and not demo)
+    from datetime import timedelta
+    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
     app.config['SECRET_KEY'] = secret.flask_secret(app.instance_path)
     db.init_app(app)
 

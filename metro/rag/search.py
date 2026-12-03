@@ -11,6 +11,7 @@ import threading
 import faiss
 import numpy as np
 
+from .. import clock
 from ..db import query, setting
 from . import embeddings
 
@@ -18,7 +19,8 @@ RRF_K = 60
 CANDIDATES = 20          # from each search before the fusion
 PER_DOCUMENT = 2         # at most this many chunks of one page in the answer, so the sources vary
 MIN_COSINE = 0.45        # a signal, not a calibrated probability: below it a vector match alone is weak
-MIN_COVERAGE = 0.34      # the share of the question's words the best chunk has, for a keyword-only match
+MIN_COVERAGE = 0.34
+STALE_AFTER = __import__('datetime').timedelta(days=7)   # a page of Metropolia's not refreshed for a week is left out      # the share of the question's words the best chunk has, for a keyword-only match
 
 STOP = set('''a an and are as at be been but by can could do does did for from had has have how i if in into is it its me my of on or
 our so that the their them then there these they this to was we were what when where which who why will with would you your
@@ -254,10 +256,14 @@ def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
             # it lifts a page both searches missed, but cannot overrule two searches that agree
             order, fused = rrf([r for r in ([c for c, _ in kw], [c for c, _ in vec], ranked) if r])
     picked, per_doc = [], {}
+    from .sources import BY_KEY
+    stale_before = clock.iso(clock.now() - STALE_AFTER)
     for cid in order:
         c = meta.get(cid)
         if not c or per_doc.get(c['document_id'], 0) >= PER_DOCUMENT:
             continue
+        if c['source'] in BY_KEY and (c.get('fetched_at') or '') < stale_before:
+            continue                    # Metropolia's condition: the content must stay up to date
         per_doc[c['document_id']] = per_doc.get(c['document_id'], 0) + 1
         c.update(rrf=round(fused[cid], 5), keyword_rank=kw_rank.get(cid), vector_rank=vec_rank.get(cid),
                  cosine=round(cos[cid], 3) if cid in cos else None)

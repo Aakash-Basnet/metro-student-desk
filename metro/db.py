@@ -169,6 +169,9 @@ def demo_on():
         return True
     if g.get('real_only') or not has_request_context():
         return False                  # commands and background threads use the real data unless told otherwise
+    if current_app.config.get('OWNER_LOGIN'):
+        from .owner import logged_in
+        return not logged_in()        # the demo is the open view; the real data only after the owner logs in
     try:
         with open(current_app.config['MODE_FILE'], encoding='utf-8') as f:
             return f.read().strip() == 'demo'

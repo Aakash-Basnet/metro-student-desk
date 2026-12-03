@@ -200,7 +200,7 @@ def ensure():
     """While Metropolia's own pages are off: make sure every demo page is in the index (a removed or new page is loaded again)."""
     from . import sources
     from ..db import query
-    if sources.real_on():
+    if sources.in_use():
         return None
     have = query("SELECT COUNT(*) AS n FROM kb_documents WHERE url LIKE '/helpdesk/demo/%'", one=True)['n']
     return load() if have < len(PAGES) else None

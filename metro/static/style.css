@@ -705,3 +705,11 @@ a.w3-row:hover { text-decoration: none; color: var(--link); }
 .adv-more h4 { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .adv-more ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
 @media (max-width: 1180px) { .adv-more { grid-template-columns: 1fr; } }
+
+/* ---- the owner's login ---- */
+.owner-switch { display: inline-flex; align-items: center; gap: 8px; }
+.owner-login { display: inline-flex; align-items: center; gap: 6px; }
+.login-card { max-width: 560px; }
+.login-card form { margin: 8px 0 12px; }
+.owner-pages { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.credit { display: flex; gap: 6px; align-items: flex-start; }

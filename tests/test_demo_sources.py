@@ -10,7 +10,7 @@ def test_real_sources_off_by_default(app, monkeypatch):
     assert ingest.start(app) is False                         # nor does the button
 
 
-def test_real_sources_on_only_when_allowed(monkeypatch):
+def test_real_sources_on_only_when_allowed(app, monkeypatch):
     monkeypatch.setenv('METRO_REAL_SOURCES', '1')
     assert sources.real_on() and sources.shown() == sources.SOURCES
 
@@ -35,7 +35,7 @@ def test_demo_pages_load_and_answer(app, client, monkeypatch):
 def test_crawl_route_refuses_while_off(client, monkeypatch):
     monkeypatch.delenv('METRO_REAL_SOURCES', raising=False)
     r = client.post('/knowledge/crawl', follow_redirects=True)
-    assert b'off until Metropolia allows it' in r.data
+    assert b'only behind your login' in r.data
 
 
 def test_forget_removes_pages_of_sources_not_in_use(app, client, monkeypatch):

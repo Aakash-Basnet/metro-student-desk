@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+{% block title %}Log in{% endblock %}
+{% block heading %}Log in{% endblock %}
+{% block intro %}<p>For the owner of this Metro: your own timetable, Moodle and notes, and Metropolia's pages if you switched them on.</p>{% endblock %}
+{% block body %}
+<section class="card cat-info login-card">
+  <div class="card-head"><div class="title">{{ icon('lock') }}<div><span class="eyebrow">Your data</span><h2>Log in to leave the demo</h2></div></div></div>
+  {% if not has_password %}
+    <p>No password is set yet, so nobody can log in and only the demo can be seen.</p>
+    <p class="hint">Set one in a terminal, in the project folder: <span class="code">flask --app app set-password</span></p>
+  {% else %}
+    <form method="post" action="{{ url_for('main.login') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="next" value="{{ next or '' }}">
+      <label for="pw">Password</label>
+      <div class="row"><input id="pw" name="password" type="password" autocomplete="current-password" autofocus required>
+        <button class="primary">{{ icon('lock', 'sm') }} Log in</button></div>
+    </form>
+    <p class="hint">Five wrong attempts lock the login for five minutes. A login lasts twelve hours. Only a hash of the password is
+      kept, on this computer.</p>
+  {% endif %}
+  <p class="hint">Without logging in, Metro shows the demo: a made-up semester and sample pages, open to anyone.</p>
+</section>
+{% endblock %}

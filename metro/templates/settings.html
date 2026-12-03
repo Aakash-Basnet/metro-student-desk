@@ -93,6 +93,22 @@
       <a href="{{ url_for('main.knowledge') }}">Open</a></div>
     <p class="muted">Answers about Metropolia and your courses, with sources.</p>
     <p class="hint">Search model: <span class="code">{{ s.embed_model }}</span> (in Ollama).</p>
+    <div id="metropolia" class="owner-pages">
+      <strong>Metropolia's public pages</strong>
+      <p class="hint">Used with permission from Metropolia Communications (3 Dec 2026), on its conditions: only behind your login, and
+        refreshed daily. Read slowly, following robots.txt, with your contact address in every request; every answer links to the page.</p>
+      {% if is_demo %}
+        <p class="hint"><span class="tag">demo</span> Log in to switch them on; the demo uses sample pages.</p>
+      {% else %}
+        <form method="post" action="{{ url_for('main.settings_metropolia') }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label for="contact">The crawler's contact address</label>
+          <input id="contact" name="contact" type="email" value="{{ owner_contact }}" placeholder="you@metropolia.fi">
+          <input type="hidden" name="on" value="{{ '0' if owner_pages else '1' }}">
+          <button class="small {{ '' if owner_pages else 'primary' }}" style="margin-top:8px">{{ "Switch Metropolia's pages off" if owner_pages else "Switch Metropolia's pages on" }}</button>
+        </form>
+      {% endif %}
+    </div>
   </section>
 
   <section class="card cat-due" id="notify">
