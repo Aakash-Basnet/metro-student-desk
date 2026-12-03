@@ -1,8 +1,10 @@
 # Metro Study Desk
 
-A Flask app for Metropolia students: the timetable, the deadlines, the study record and the school's services in one place,
-with a local AI that helps with the decisions: which courses to sign up for before the signup closes, whether the year is on
-pace for 55 credits, how to plan each deadline, and where a rule is written.
+**A local AI that helps Metropolia students graduate on time.** It advises which courses to sign up for before the signup
+closes, so the year stays on pace for 55 credits; it plans each deadline into daily work; and it answers school questions
+with sources. **The code checks every answer.**
+
+Built with Flask, it puts the timetable, the deadlines, the study record and the school's services in one place.
 
 ![A tour of every page of Metro Study Desk](screenshots/tour.gif)
 
@@ -377,3 +379,7 @@ conditions I described and two of theirs. How each one is met:
   spelled out and the teacher.
 - **An indoor map:** Metropolia publishes no digital floor plans (they are on the signs on each campus), so a MazeMap-style
   map would need Metropolia's own data.
+
+## License
+
+[MIT](LICENSE), for the code. The repository holds none of Metropolia's content; the demo pages are made up.
