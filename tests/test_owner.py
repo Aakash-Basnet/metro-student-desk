@@ -93,7 +93,8 @@ def test_a_stale_page_is_left_out(owned, monkeypatch):
     from datetime import timedelta
     from metro import clock
     from metro.db import execute
-    from metro.rag import index, search
+    from metro.rag import index, search, sources
+    monkeypatch.setattr(sources, 'in_use', lambda: True)            # logged in, the pages switched on
     index.upsert('https://opiskelijan.metropolia.fi/en/printing', 'Printing', 'student-guide', 'x',
                  [('Printing', ['Print with the web print service and release the job with your key card.'])])
     assert search.search('print key card', mode='keyword')['chunks']

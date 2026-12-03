@@ -56,3 +56,15 @@ def test_demo_pages_come_back_by_themselves(app, client, monkeypatch):
     assert client.get('/knowledge').status_code == 200          # an empty index: the page loads the demo pages
     assert query("SELECT COUNT(*) AS n FROM kb_documents WHERE url LIKE '/helpdesk/demo/%'", one=True)['n'] == len(demo_pages.PAGES)
     assert demo_pages.ensure() is None                            # all there: nothing to do
+
+
+def test_metropolia_pages_are_never_used_in_the_demo(app, monkeypatch):
+    """Metropolia's condition: its pages only behind the owner's login. Pages left in the store (from an earlier read)
+    are not searched while they are not in use, however fresh."""
+    from metro.rag import index
+    index.upsert('https://guide.test/en/parking', 'Parking on campus', 'student-guide', 'x',
+                 [('Parking', ['Students park their bicycles in the courtyard parking area.'])])
+    monkeypatch.setattr(sources, 'in_use', lambda: False)
+    assert not search.search('Where can I park my bicycle?', mode='keyword')['chunks']
+    monkeypatch.setattr(sources, 'in_use', lambda: True)
+    assert search.search('Where can I park my bicycle?', mode='keyword')['chunks'][0]['source'] == 'student-guide'

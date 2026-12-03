@@ -12,6 +12,14 @@ from metro.cli import seed_demo
 from metro.db import query
 from metro.rag import answer, chunking, clean, embeddings, evaluate, index, ingest, mydata, search
 
+
+@pytest.fixture(autouse=True)
+def _pages_in_use(monkeypatch):
+    """These tests are about the search itself, on test pages kept under Metropolia's source names: as the owner, logged in,
+    with the pages switched on (the demo never searches them: test_demo_sources)."""
+    from metro.rag import sources
+    monkeypatch.setattr(sources, 'in_use', lambda: True)
+
 PAGES = {
     'https://guide.test/en/enrolment': ('Enrollment for the academic year', [
         ('How to enrol', ['Enrol as attending or non-attending in OMA by the deadline every spring.',

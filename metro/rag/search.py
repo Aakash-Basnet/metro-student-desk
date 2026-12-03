@@ -256,14 +256,15 @@ def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
             # it lifts a page both searches missed, but cannot overrule two searches that agree
             order, fused = rrf([r for r in ([c for c, _ in kw], [c for c, _ in vec], ranked) if r])
     picked, per_doc = [], {}
-    from .sources import BY_KEY
+    from .sources import BY_KEY, in_use
+    real = in_use()                     # Metropolia's condition: its pages only behind the owner's login, never in the demo
     stale_before = clock.iso(clock.now() - STALE_AFTER)
     for cid in order:
         c = meta.get(cid)
         if not c or per_doc.get(c['document_id'], 0) >= PER_DOCUMENT:
             continue
-        if c['source'] in BY_KEY and (c.get('fetched_at') or '') < stale_before:
-            continue                    # Metropolia's condition: the content must stay up to date
+        if c['source'] in BY_KEY and (not real or (c.get('fetched_at') or '') < stale_before):
+            continue                    # Metropolia's conditions: logged in, and the content kept up to date
         per_doc[c['document_id']] = per_doc.get(c['document_id'], 0) + 1
         c.update(rrf=round(fused[cid], 5), keyword_rank=kw_rank.get(cid), vector_rank=vec_rank.get(cid),
                  cosine=round(cos[cid], 3) if cid in cos else None)
