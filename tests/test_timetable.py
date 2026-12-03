@@ -112,17 +112,17 @@ def test_a_failed_link_cancels_nothing(app, monkeypatch):
         timetable.refresh()
 
 
-def test_settings_show_saved_links_closed(app, client, monkeypatch):
+def test_settings_show_the_state_never_the_link(app, client, monkeypatch):
     import requests
 
     def unreachable(url):       # a requests error repeats the whole link: it must never reach the page or the log
         raise requests.ConnectionError(f"HTTPSConnectionPool: Max retries exceeded with url: {url}")
     monkeypatch.setattr(timetable, '_fetch', unreachable)
     page = client.get('/settings').get_data(as_text=True)
-    assert 'Add a link' in page and 'Add another link' not in page          # nothing saved: the form is open
+    assert 'Not set up' in page and 'flask --app app setup' in page        # nothing saved: the setup command is named
     client.post('/settings/timetable', data={'link': 'https://lukkarit.example/ical/secret999', 'label': 'My group'})
     page = client.get('/settings').get_data(as_text=True)
-    assert 'My group' in page and '1 saved' in page and 'Add another link' in page
+    assert 'Your own' in page and 'failed' in page                            # the state of the source, not the link
     assert 'secret999' not in page                                            # never the whole link
     assert 'secret999' not in str([dict(r) for r in query('SELECT * FROM sync_log')])
     assert 'could not be reached' in client.post('/settings/timetable', data={'link': 'https://lukkarit.example/ical/x2'},

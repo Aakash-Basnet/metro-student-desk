@@ -2,7 +2,7 @@
 {% from '_icons.html' import icon %}
 {% block title %}Settings{% endblock %}
 {% block heading %}Settings{% endblock %}
-{% block intro %}<p>Connect once; the app keeps itself up to date. Links are stored encrypted.</p>{% endblock %}
+{% block intro %}<p>Your data, the local AI and your preferences.</p>{% endblock %}
 {% block actions %}
   <form method="post" action="{{ url_for('main.sync_now') }}"><button class="primary">{{ icon('refresh', 'sm') }} Sync now</button></form>
 {% endblock %}
@@ -11,104 +11,36 @@
     Updated {{ row.at | when }}{% if not row.ok %} · {{ row.message }}{% endif %}</p>
   {%- else %}<p class="hint">Not read yet.</p>{% endif -%}
 {%- endmacro %}
-{% macro status(n) -%}<span class="tag {{ 'ok' if n }}">{{ (n ~ ' saved') if n else 'Not connected' }}</span>{%- endmacro %}
-
-{# saved links as short rows (never the whole link); the form to add one is open only when none is saved #}
-{% macro link_list(items, action) -%}
-  {% if items %}
-  <ul class="link-list">
-    {% for l in items %}
-      <li>{{ icon('check', 'sm') }}<span class="grow"><strong>{{ l.label }}</strong><span class="sub">{{ l.shown }}</span></span>
-        <form method="post" action="{{ action }}" onsubmit="return confirm('Remove this link?')">
-          <button name="forget" value="{{ l.id }}" class="small ghost danger" title="Remove">{{ icon('trash', 'sm') }}</button></form></li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-{%- endmacro %}
-{% macro add_form(action, placeholder, open, extra='') -%}
-  <details class="add-link" {{ 'open' if open }}>
-    <summary>{{ icon('plus', 'sm') }} {{ 'Add a link' if open else 'Add another link' }}</summary>
-    <form method="post" action="{{ action }}" enctype="multipart/form-data">
-      <div class="row">
-        <input name="link" placeholder="{{ placeholder }}" autocomplete="off" aria-label="Link" required>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <input name="label" placeholder="Name (optional), e.g. My group" maxlength="40" aria-label="Name">
-        <button class="primary">Save</button>
-      </div>
-    </form>
-    {{ extra }}
-  </details>
-{%- endmacro %}
 
 {% block body %}
 <div class="grid g2">
   <section class="card cat-class">
-    <div class="card-head"><div class="title">{{ icon('calendar') }}<h2>Timetable</h2></div>{{ status(tt_links | length) }}</div>
-    <p class="muted">Lukkarikone → your timetable → Export (iCal). Add one link per timetable.</p>
-    {{ link_list(tt_links, url_for('main.settings_timetable')) }}
-    {% set upload %}
-      <form method="post" action="{{ url_for('main.settings_timetable') }}" enctype="multipart/form-data" style="margin-top:12px">
-        <label for="tf">Or upload an .ics file (read once)</label>
-        <div class="row"><input id="tf" type="file" name="ics" accept=".ics,text/calendar" required><button>{{ icon('upload', 'sm') }} Upload</button></div>
-      </form>
-    {% endset %}
-    {{ add_form(url_for('main.settings_timetable'), 'https://lukkarit.metropolia.fi/…', not tt_links, upload) }}
-    {{ log(logs['timetable']) }}
-  </section>
-
-  <section class="card cat-due">
-    <div class="card-head"><div class="title">{{ icon('book') }}<h2>Moodle deadlines</h2></div>{{ status(cal_links | length) }}</div>
-    <p class="muted">Moodle → Calendar → Export calendar → All events → Get calendar URL.</p>
-    {{ link_list(cal_links, url_for('main.settings_moodle_calendar')) }}
-    {{ add_form(url_for('main.settings_moodle_calendar'), 'https://moodle.metropolia.fi/calendar/export_execute.php?…', not cal_links) }}
-    {{ log(logs['moodle-calendar']) }}
-
-    <details class="add-link" {{ 'open' if has_token }}>
-      <summary>{{ icon('plug', 'sm') }} Optional: a Moodle token{% if has_token %} · saved{% endif %}</summary>
-      <p class="hint">Gives handed-in status, grades and course pages.{% if not token_allowed %} <span class="tag">waiting</span> Off until Metropolia allows it; the demo shows what it adds.{% endif %}</p>
-      {% if token_allowed %}
-      <form method="post" action="{{ url_for('main.settings_moodle') }}">
-        <label for="mu">Moodle address</label><input id="mu" name="moodle_url" value="{{ moodle_url }}">
-        <label for="mt">Token</label>
-        <div class="row"><input id="mt" name="token" type="password" autocomplete="off" placeholder="{{ 'Saved' if has_token else 'Paste your token' }}"><button>Save</button></div>
-        {% if has_token %}<p style="margin-top:10px"><button name="forget" value="1" class="small danger">Remove the token</button></p>{% endif %}
-      </form>
-      {% endif %}
-      {% if has_token %}{{ log(logs['moodle']) }}{% endif %}
-    </details>
+    <div class="card-head"><div class="title">{{ icon('plug') }}<h2>Your data</h2></div>
+      <span class="tag {{ '' if is_demo else 'ok' }}">{{ 'Demo' if is_demo else 'Your own' }}</span></div>
+    {% if is_demo %}
+      <p class="muted">The demo is shown. Log in for your own timetable, Moodle deadlines and Metropolia's pages.</p>
+    {% else %}
+      <ul class="data-list">
+        <li><span class="grow"><strong>Timetable</strong><span class="sub">Lukkarikone</span></span>
+          {% if tt_links %}{{ log(logs['timetable']) }}{% else %}<span class="tag">Not set up</span>{% endif %}</li>
+        <li><span class="grow"><strong>Deadlines</strong><span class="sub">Moodle calendar</span></span>
+          {% if cal_links %}{{ log(logs['moodle-calendar']) }}{% else %}<span class="tag">Not set up</span>{% endif %}</li>
+        <li><span class="grow"><strong>Metropolia's pages</strong><span class="sub">Metro Helpdesk</span></span>
+          <span class="tag {{ 'ok' if owner_pages }}">{{ 'On' if owner_pages else 'Off' }}</span></li>
+        <li><span class="grow"><strong>Study record</strong><span class="sub">OMA</span></span>
+          <span class="tag">Waiting for Metropolia</span></li>
+      </ul>
+    {% endif %}
+    <p class="hint">Set up once from the terminal: <span class="code">flask --app app setup</span>. Links are stored encrypted.</p>
   </section>
 
   <section class="card cat-study">
     <div class="card-head"><div class="title">{{ icon('cpu') }}<h2>Local AI</h2></div>
       <span class="tag {{ 'ok' if ai.on and ai.running and ai.has_model else 'soon' }}">{% if not ai.on %}Off{% elif ai.running and ai.has_model %}Ready{% elif ai.running %}Model missing{% else %}Not running{% endif %}</span></div>
     <p class="muted">Plans, reminders, study tips, roadmaps and the chat. Without it: simple rules.</p>
-    {% if not ai.running %}<p class="hint">Install Ollama from ollama.com, then run <span class="code">ollama pull {{ s.ollama_model }}</span>.</p>
+    {% if not ai.running %}<p class="hint">Start Ollama (Start menu). Not installed? Get it from ollama.com, then run <span class="code">ollama pull {{ s.ollama_model }}</span>.</p>
     {% elif not ai.has_model %}<p class="hint">Run <span class="code">ollama pull {{ s.ollama_model }}</span>.</p>{% endif %}
     {{ log(logs['ai-tasks']) }}
-  </section>
-
-  <section class="card cat-info">
-    <div class="card-head"><div class="title">{{ icon('search') }}<h2>Metro Helpdesk</h2></div>
-      <a href="{{ url_for('main.knowledge') }}">Open</a></div>
-    <p class="muted">Answers about Metropolia and your courses, with sources.</p>
-    <p class="hint">Search model: <span class="code">{{ s.embed_model }}</span> (in Ollama).</p>
-    <div id="metropolia" class="owner-pages">
-      <strong>Metropolia's public pages</strong>
-      <p class="hint">Used with permission from Metropolia Communications (3 Dec 2026), on its conditions: only behind your login, and
-        refreshed daily. Read slowly, following robots.txt, with your contact address in every request; every answer links to the page.</p>
-      {% if is_demo %}
-        <p class="hint"><span class="tag">demo</span> Log in to switch them on; the demo uses sample pages.</p>
-      {% else %}
-        <form method="post" action="{{ url_for('main.settings_metropolia') }}">
-          <input type="hidden" name="csrf" value="{{ csrf }}">
-          <label for="contact">The crawler's contact address</label>
-          <input id="contact" name="contact" type="email" value="{{ owner_contact }}" placeholder="you@metropolia.fi">
-          <input type="hidden" name="on" value="{{ '0' if owner_pages else '1' }}">
-          <button class="small {{ '' if owner_pages else 'primary' }}" style="margin-top:8px">{{ "Switch Metropolia's pages off" if owner_pages else "Switch Metropolia's pages on" }}</button>
-        </form>
-      {% endif %}
-    </div>
   </section>
 
   <section class="card cat-due" id="notify">

@@ -360,6 +360,43 @@ def register(app):
             raise click.ClickException(str(e))
         click.echo('Password set (only its hash is kept, in instance/owner.json).')
 
+    @app.cli.command('setup')
+    def setup_cmd():
+        """Once: the password, the timetable and Moodle calendar links, and the crawler's contact address. After this,
+        logging in shows everything; nothing is pasted in the browser. The links are typed hidden and stored encrypted."""
+        from flask import g
+        from . import moodle, owner, timetable
+        from .db import init_db
+        g.real_only = True                         # always your own data, never the demo
+        init_db()
+        if not owner.has_password() or click.confirm('A password is set. Change it?', default=False):
+            pw = click.prompt('Password', hide_input=True, confirmation_prompt=True)
+            try:
+                owner.set_password(pw)
+            except ValueError as e:
+                raise click.ClickException(str(e))
+        for name, save in (('Lukkarikone timetable link (Export iCal)', timetable.save_link),
+                           ('Moodle calendar link (Calendar > Export calendar > Get calendar URL)', moodle.save_calendar_link)):
+            while True:
+                url = click.prompt(f'{name}, or Enter to skip', default='', show_default=False, hide_input=True)
+                if not url.strip():
+                    break
+                try:
+                    click.echo('  saved' if save(url) else '  already saved')
+                except Exception as e:  # noqa: BLE001 - the reason only, never the link
+                    click.echo(f'  not saved: {e}')
+                if not click.confirm('  Another one?', default=False):
+                    break
+        contact = click.prompt("Your contact address for reading Metropolia's pages (sent with every request)",
+                               default=owner.contact() or '', show_default=bool(owner.contact()))
+        if contact.strip():
+            owner.set_pages(True, contact, granted='2026-12-03')
+        from .sync import run_all
+        click.echo('Reading your data once...')
+        for name, ok, _ in run_all():
+            click.echo(f"  {name}: {'ok' if ok else 'failed'}")
+        click.echo("Ready. Run the app and log in: your data and Metropolia's pages are shown.")
+
     @app.cli.command('metropolia-pages')
     @click.argument('state', type=click.Choice(['on', 'off']))
     @click.option('--contact', default=None, help="The crawler's contact address, sent with every request.")

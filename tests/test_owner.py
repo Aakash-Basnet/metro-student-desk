@@ -139,3 +139,24 @@ def test_the_demo_and_your_data_answer_differently(tmp_path, monkeypatch):
     c.post('/logout', data={'csrf': _csrf(c, '/')})
     hist = str(c.get('/assistant').get_json())
     assert 'My real essay' not in hist and 'What is due this week?' in hist          # the demo's chat, not yours
+
+
+def test_setup_once_from_the_terminal(app, monkeypatch):
+    """flask --app app setup: the password, the links and the contact, once; the links are never printed or stored plainly."""
+    from metro import owner, sync
+    from metro.db import query
+    monkeypatch.setattr(sync, 'run_all', lambda: [('timetable', True, {})])        # no network in a test
+    answers = '\n'.join(['correct horse', 'correct horse',
+                         'https://lukkarit.example/ical/secret111', 'n',
+                         'https://moodle.example/calendar/export_execute.php?t=secret222', 'n',
+                         'me@example.com']) + '\n'
+    out = app.test_cli_runner().invoke(args=['setup'], input=answers)
+    assert out.exit_code == 0, out.output
+    assert 'secret111' not in out.output and 'secret222' not in out.output
+    assert 'Ready.' in out.output
+    stored = str([dict(r) for r in query('SELECT * FROM settings')])
+    assert 'secret111' not in stored and 'secret222' not in stored                # encrypted at rest
+    assert owner.has_password() and owner.pages_on() and owner.contact() == 'me@example.com'
+    from metro import moodle, timetable
+    from metro.links import urls
+    assert len(urls(timetable.KEY)) == 1 and len(moodle.calendar_links()) == 1

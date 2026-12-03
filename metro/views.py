@@ -561,10 +561,10 @@ def knowledge_crawl():
     full = request.form.get('full') == '1'
     from .rag.sources import in_use, user_agent
     if not in_use():
-        flash("Metropolia's pages are used only behind your login, once switched on in Settings. The demo pages are used now.")
+        flash("Metropolia's pages are used only behind your login, once set up (flask --app app setup). The demo pages are used now.")
         return redirect(url_for('main.knowledge'))
     if 'contact:' not in user_agent():
-        flash("Give the crawler a contact address in Settings first: it is sent with every request.")
+        flash("Give the crawler a contact address first (flask --app app setup): it is sent with every request.")
         return redirect(url_for('main.settings') + '#metropolia')
     if ingest.start(current_app._get_current_object(), keys, full=full):
         flash('Reading every page again in the background (slow on purpose: 1.5–10 s between pages).' if full else
@@ -780,6 +780,20 @@ def notify_today():
                                    'url': f"/assignments#a-{a['id']}"} for a in today_due]})
 
 
+def _first_read_of_metropolia():
+    """After the owner's login: Metropolia's pages, when switched on (flask --app app setup) but never read, are read once in
+    the background, so the Helpdesk is ready without pressing anything. The daily change check keeps them fresh after."""
+    from .rag import ingest
+    from .rag.sources import BY_KEY, in_use, user_agent
+    if not in_use() or 'contact:' not in user_agent():
+        return
+    keys = list(BY_KEY)
+    if query(f"SELECT 1 FROM kb_documents WHERE source IN ({','.join('?' * len(keys))}) LIMIT 1", keys):
+        return
+    if ingest.start(current_app._get_current_object()):
+        flash("Reading Metropolia's pages for the first time, in the background (about ten minutes).")
+
+
 @bp.route('/login', methods=['GET', 'POST'])
 def login():
     """The owner's login: it turns the demo off and the real data on (and Metropolia's pages, when switched on)."""
@@ -792,6 +806,7 @@ def login():
         if ok:
             owner.log_in()
             flash('Logged in: your own data is shown. The demo is off until you log out.')
+            _first_read_of_metropolia()
             nxt = request.form.get('next') or ''
             return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else url_for('main.today'))
         flash(why)

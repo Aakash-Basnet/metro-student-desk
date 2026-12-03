@@ -19,7 +19,7 @@ Built with Flask, it puts the timetable, the deadlines, the study record and the
 | **The problem** | Students graduate late, and the decisions behind it are left to them: which courses to take, when to do the work, where a rule is written. The information for each is spread over separate systems. |
 | **What the AI does** | Advises next semester's courses and checks the year against 55 credits; plans every deadline into steps and says what to study today; answers school questions from the school's pages, with sources; an assistant that answers and acts across all of it. |
 | **Why it can be trusted** | The code checks everything the model returns: the rules, the dates, the course picks, the citations. A wrong answer falls back to plain rules. |
-| **Measured** | Helpdesk: the right page in the top 3 for 28 of 28 questions (26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 35 test questions, median 2.4 s. 114 automated tests, run on Ubuntu after every push. |
+| **Measured** | Helpdesk: the right page in the top 3 for 28 of 28 questions (26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 35 test questions, median 2.4 s. 115 automated tests, run on Ubuntu after every push. |
 | **Permission** | Metropolia's public pages are used with Metropolia's permission, behind a login ([details](#use-of-metropolias-content)). |
 | **Built with** | Python, Flask, SQLite, FAISS, Jinja, JavaScript; a local model through Ollama (qwen3:4b-instruct, bge-m3). Nothing leaves the computer. |
 | **Try it** | [Quick start](#quick-start): about five minutes. |
@@ -168,24 +168,23 @@ flask --app demo run                # then open http://127.0.0.1:5000
 <summary><b>Use your own data</b></summary>
 
 ```bash
-flask --app app set-password      # once: your password (only its hash is kept, in instance/, never in git)
+flask --app app setup             # once: a password, your timetable and Moodle calendar links, a contact address
 flask --app app run               # the demo until you press Log in
 ```
 
-Log in (top right): the demo is off and your own data is shown. In **Settings** add:
-- **Timetable:** Lukkarikone, your timetable, Export (iCal).
-- **Moodle deadlines:** Moodle, Calendar, Export calendar, All events, Get calendar URL.
-- **Metropolia's pages:** your contact address for the crawler, then switch them on and press **Read everything** on Metro Helpdesk.
+`setup` asks for everything once, in the terminal: the password (only its hash is kept), the Lukkarikone link (Export iCal),
+the Moodle calendar link (Calendar, Export calendar, Get calendar URL) and a contact address for reading Metropolia's pages.
+The links are stored encrypted and never shown. Then **Log in** (top right): the demo goes off and your own data is shown;
+Metropolia's pages are read in the background the first time. Log out, and the demo is back; the two never mix.
 
-The links are encrypted at rest; the page shows only their site and last characters. Log out, and the demo is back; the two
-never mix.
+If Metropolia offered a sign-in for apps like this (OMA, Moodle, the timetable), these links would not be needed at all.
 
 </details>
 
 ## Tests
 
 ```bash
-python -m pytest                    # 114 tests; no model needed
+python -m pytest                    # 115 tests; no model needed
 flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR per method
 flask --app demo ai-eval            # the assistant's 35 questions (needs Ollama; runs on a copy of the demo)
 ```
@@ -222,7 +221,7 @@ metro/
   ai/roadmap.py        the roadmap builder
   rag/                 Metro Helpdesk: ingest, clean, chunk, embed, index, search, answer, evaluate
   templates/, static/  the pages and one stylesheet (light and dark)
-tests/                 114 pytest tests
+tests/                 115 pytest tests
 ```
 
 </details>
@@ -254,6 +253,9 @@ only, robots.txt followed, slowly, by an identified crawler, with credit and a l
 Permission was granted on 3 December 2026 on two conditions: the demo must be password-protected, and the content refreshed
 frequently. Both are met: Metropolia's pages are used only behind the owner's login, every source is checked for changes
 daily, and a page not refreshed for a week is left out of answers. This repository contains none of Metropolia's content.
+
+So there are two views. **Behind my login**, Metro reads Metropolia's pages and my own timetable and deadlines, for my
+personal use. **The open view is the demo**, for showing the app: made-up data and sample pages.
 
 Reading OMA and the Moodle token are still waiting for an answer, so both are mocked and switched off.
 
