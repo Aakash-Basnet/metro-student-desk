@@ -62,7 +62,7 @@ def test_the_page_and_the_assistant(app, client):
     assert 'Registration advisor' in html and 'Ask the advisor' in html
     client.post('/degree/advice')
     html = client.get('/degree?view=oma').data.decode()
-    assert 'sign up by' in html and 'Not possible' in html and 'you register in OMA yourself' in html
+    assert 'sign up by' in html and 'Not possible' in html and 'you register in OMA' in html
     assert bot._data_first('What should I sign up for next semester?') == ('registration_advice', {})
     assert bot._data_first('Which courses should I take next spring?') == ('registration_advice', {})
     assert bot._data_first('How do I enrol for the academic year?') is None

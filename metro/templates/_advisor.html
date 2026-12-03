@@ -14,7 +14,7 @@
     <p class="adv-pace"><span class="tag {{ 'ok' if pc.on_track else 'soon' }}">{{ 'On track' if pc.on_track else pc.short ~ ' cr short' }}</span>
       <b>{{ pc.total }} of {{ pc.target }} cr</b> in {{ pc.year }}
       <span class="muted">({{ pc.running }} now{% if pc.passed %}, {{ pc.passed }} passed{% endif %}{% if pc.enrolled %}, {{ pc.enrolled }} enrolled{% endif %}{% if pc.picks %}, {{ pc.picks }} from these picks{% endif %}).
-      {{ pc.target }} a year keeps a degree on time; last year {{ pc.last_year }} cr.</span></p>
+      Last year {{ pc.last_year }} cr.</span></p>
   {% endif %}
   {% if advice %}
     <p class="adv-sum">
@@ -41,11 +41,8 @@
       {% if advice.not_possible %}<div><h4>Not possible</h4>
         <ul>{% for s in advice.not_possible %}<li><b>{{ s.name }}</b> <span class="muted">{{ s.why }}</span></li>{% endfor %}</ul></div>{% endif %}
     </div>
-    <p class="hint">Advice only: you register in OMA yourself. The code checks every pick (the signup window, prerequisites,
-      seats, clashes, the language, the credit room); the local AI chooses among the possible courses and explains why.</p>
+    <p class="hint">Advice only: you register in OMA. The code checks the rules; the AI chooses and explains.</p>
   {% else %}
-    <p class="muted">The signup for {{ r.next.label }} is open. The advisor checks every course offered against your record (the signup
-      window, prerequisites, seats, clashes, the language) and the local AI picks the ones that move your degree forward, with a
-      reason for each.</p>
+    <p class="muted">The signup for {{ r.next.label }} is open. The code checks every course against the rules; the AI picks, with a reason for each.</p>
   {% endif %}
 </section>

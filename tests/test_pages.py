@@ -193,7 +193,7 @@ def test_oma_record_is_a_marked_mock(client):
     assert client.get('/oma').status_code == 302                    # the old address: now a view of Degree
     html = client.get('/degree?view=oma').data.decode()
     assert 'From OMA (mock)' in html and 'Your record' in html
-    assert 'A mock: this is what Metro could show from OMA once Metropolia allows it.' in html
+    assert '<strong>A mock.</strong> What Metro could read from OMA' in html
     assert 'Aino Virtanen' in html and 'Databases' in html and 'Signup until' in html
     from metro import oma_demo
     r = oma_demo.view()

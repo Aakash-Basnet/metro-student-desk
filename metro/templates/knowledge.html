@@ -18,8 +18,7 @@
       {% endfor %}
     </div>
   </div>
-  <p class="hint mode-help"><b>Hybrid</b> uses both searches (best) · <b>Keyword</b> finds the exact words, codes and room numbers ·
-    <b>Semantic</b> finds the same meaning in other words. Try one alone to compare.</p>
+  <p class="hint mode-help"><b>Hybrid</b> both (best) · <b>Keyword</b> exact words and codes · <b>Semantic</b> the same meaning</p>
   <form class="ask-box" id="ask-form">
     <input id="ask-q" maxlength="1000" placeholder="e.g. How do I enrol for the next academic year?" autocomplete="off" aria-label="Question">
     <button class="primary">{{ icon('send', 'sm') }} Ask</button>
@@ -40,8 +39,7 @@
     {# until the first question: what will appear here #}
     <section class="card cat-plain answer-placeholder" id="result-hint">
       <div class="card-head"><div class="title">{{ icon('bot') }}<div><span class="eyebrow">Answer</span><h2>Your answer appears here</h2></div></div></div>
-      <p class="muted" style="margin:0">Ask above, or pick an example. You get a short answer, the pages it comes from, and how each
-        page was found. {% if not total_docs %}First read the sources (right): it takes about 10 minutes once, then only changes are read.{% endif %}</p>
+      <p class="muted" style="margin:0">Ask above, or pick an example. {% if not total_docs %}First read the sources (right): it takes about 10 minutes once, then only changes are read.{% endif %}</p>
     </section>
     <section class="card cat-info" id="result" hidden>
       <div class="card-head"><div class="title">{{ icon('bot') }}<div><span class="eyebrow">Answer</span><h2 id="r-q"></h2></div></div>
@@ -98,7 +96,7 @@
       {% endfor %}
       {% else %}
         <div class="src-row"><span><strong class="muted">Metropolia's own pages</strong>
-          <span class="sub">Used only behind the owner's login, as Metropolia asked{% if logged_in %}: switch them on in Settings{% endif %}. Here the demo pages stand in.</span></span>
+          <span class="sub">After logging in, as Metropolia asked{% if logged_in %}: switch them on in Settings{% endif %}.</span></span>
           <span class="tag">{{ 'off' if logged_in else 'after login' }}</span></div>
       {% endif %}
 
@@ -106,7 +104,7 @@
       <div style="margin-top:14px">
         <form method="post" action="{{ url_for('main.knowledge_demo') }}">
           <button class="primary">{{ icon('refresh', 'sm') }} Load the demo pages</button></form>
-        <p class="hint">{% if not embed_ok %}Keyword-only until you run <span class="code">ollama pull {{ embed_model }}</span>. {% endif %}Demo pages are written for this app, not Metropolia's text; their numbers are made up.</p>
+        <p class="hint">{% if not embed_ok %}Keyword-only until you run <span class="code">ollama pull {{ embed_model }}</span>. {% endif %}Demo pages: written for this app, numbers made up.</p>
       </div>
       {% else %}
       <div id="crawl" data-url="{{ url_for('main.knowledge_progress') }}" data-running="{{ '1' if progress.running else '' }}" style="margin-top:14px">

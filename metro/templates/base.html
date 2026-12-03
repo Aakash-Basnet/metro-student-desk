@@ -83,9 +83,8 @@
       </div>
     </header>
     {% if is_demo %}
-      <div class="demo-banner">{{ icon('alert', 'sm') }}<span class="grow"><b>Demo data is on.</b> A made-up semester in place of your own Lukkarikone and Moodle data (hidden, not deleted). The school&rsquo;s pages here are samples: Metropolia&rsquo;s own are used only after logging in, as Metropolia asked. OMA is a mock until Metropolia allows reading it.</span>
-        {% if login_on %}<a class="btn small" href="{{ url_for('main.login', next=request.path) }}">Log in for my data</a>
-        {% elif not demo_fixed %}<form method="post" action="{{ url_for('main.demo_toggle') }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="small">Show my data</button></form>{% endif %}</div>
+      <div class="demo-banner">{{ icon('alert', 'sm') }}<span class="grow"><b>Demo data.</b> A made-up semester and sample school pages. Your own data and Metropolia&rsquo;s pages appear after logging in.</span>
+        {% if not login_on and not demo_fixed %}<form method="post" action="{{ url_for('main.demo_toggle') }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="small">Show my data</button></form>{% endif %}</div>
     {% endif %}
     {% with msgs = get_flashed_messages() %}
       {% for m in msgs %}<div class="flash" role="status"><span class="grow">{{ m }}</span>

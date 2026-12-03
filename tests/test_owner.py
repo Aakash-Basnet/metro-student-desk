@@ -29,9 +29,9 @@ def test_without_a_password_only_the_demo(owned):
     c = owned.test_client()
     assert 'No password is set yet' in c.get('/login').get_data(as_text=True)
     html = c.get('/').get_data(as_text=True)
-    assert 'Demo data is on' in html and 'Log in for your data' in html
+    assert '<b>Demo data.</b>' in html and 'Log in for your data' in html
     assert c.post('/login', data={'csrf': _csrf(c), 'password': 'anything'}).status_code == 302
-    assert 'Demo data is on' in c.get('/').get_data(as_text=True)                  # still the demo: fail-safe
+    assert '<b>Demo data.</b>' in c.get('/').get_data(as_text=True)                  # still the demo: fail-safe
 
 
 def test_login_turns_the_demo_off_and_logout_on(owned):
@@ -43,12 +43,12 @@ def test_login_turns_the_demo_off_and_logout_on(owned):
     assert 'correct horse' not in stored and json.loads(stored)['password_hash']      # only the hash is kept
     c = owned.test_client()
     assert c.post('/login', data={'password': 'correct horse'}).status_code == 302     # no form token: refused
-    assert 'Demo data is on' in c.get('/').get_data(as_text=True)
+    assert '<b>Demo data.</b>' in c.get('/').get_data(as_text=True)
     _login(c)
     html = c.get('/').get_data(as_text=True)
-    assert 'Demo data is on' not in html and 'Your data' in html and 'Log out' in html
+    assert '<b>Demo data.</b>' not in html and 'Your data' in html and 'Log out' in html
     c.post('/logout', data={'csrf': _csrf(c, '/')})
-    assert 'Demo data is on' in c.get('/').get_data(as_text=True)
+    assert '<b>Demo data.</b>' in c.get('/').get_data(as_text=True)
 
 
 def test_wrong_attempts_lock_and_next_stays_on_site(owned):
@@ -59,7 +59,7 @@ def test_wrong_attempts_lock_and_next_stays_on_site(owned):
         _login(c, 'wrong')
     assert owner.locked_until()
     _login(c)                                                                         # right, but locked
-    assert 'Demo data is on' in c.get('/').get_data(as_text=True)
+    assert '<b>Demo data.</b>' in c.get('/').get_data(as_text=True)
     d = owner.load()
     d['locked_until'] = ''
     owner.save(d)
