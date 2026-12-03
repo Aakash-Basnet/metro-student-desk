@@ -29,7 +29,7 @@ def upsert(url, title, source, category, sections, lang='en', etag='', last_modi
     if old:
         _drop_chunks(old['id'])
         db.execute('UPDATE kb_documents SET title = ?, source = ?, category = ?, lang = ?, content = ?, content_hash = ?, etag = ?, '
-                   'last_modified = ?, fetched_at = ? WHERE id = ?',
+                   'last_modified = ?, fetched_at = ?, card = NULL WHERE id = ?',
                    (title, source, category, lang, content, digest, etag, last_modified, now_iso(), old['id']))
         doc_id = old['id']
     else:
@@ -60,6 +60,13 @@ def delete(url):
         _bump()
 
 
+def card_text(title, headings):
+    """A page card: what the page is about, in a few words. Overview pages (a list of services, of links, of phone numbers)
+    have passages that do not say it; their title and headings do ("Oma and Student desktop. OMA (Peppi)")."""
+    heads = [h for h in dict.fromkeys(headings) if h and h != title]
+    return f"{title}. {'; '.join(heads)}" if heads else title
+
+
 def embed_text(title, heading, text):
     """What is embedded: the chunk with its page title and section, so a short chunk still knows what it is about."""
     return f"{title}{' — ' + heading if heading else ''}\n{text}"
@@ -86,8 +93,30 @@ def embed_missing(limit=None, progress=None):
         done += len(part)
         if progress:
             progress(done, len(rows))
+    done += _embed_cards(m)
     if done:
         _bump()
+    return done
+
+
+def _embed_cards(m):
+    """The page cards with no vector, or a vector of another model."""
+    docs = query('SELECT id, title FROM kb_documents WHERE card IS NULL OR card_model != ? ORDER BY id', (m,))
+    heads = {}
+    for r in query('SELECT document_id, heading FROM kb_chunks ORDER BY document_id, chunk_index'):
+        heads.setdefault(r['document_id'], []).append(r['heading'])
+    done = 0
+    for i in range(0, len(docs), embeddings.BATCH):
+        part = docs[i:i + embeddings.BATCH]
+        try:
+            vecs = embeddings.embed([card_text(d['title'], heads.get(d['id'], [])) for d in part])
+        except llm.AIUnavailable:
+            break
+        db = get_db()
+        for d, v in zip(part, vecs):
+            db.execute('UPDATE kb_documents SET card = ?, card_model = ? WHERE id = ?', (embeddings.pack(v), m, d['id']))
+        db.commit()
+        done += len(part)
     return done
 
 

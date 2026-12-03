@@ -19,7 +19,7 @@ Built with Flask, it puts the timetable, the deadlines, the study record and the
 | **The problem** | Students graduate late, and the decisions behind it are left to them: which courses to take, when to do the work, where a rule is written. The information for each is spread over separate systems. |
 | **What the AI does** | Advises next semester's courses and checks the year against 55 credits; plans every deadline into steps and says what to study today; answers school questions from the school's pages, with sources; an assistant that answers and acts across all of it. |
 | **Why it can be trusted** | The code checks everything the model returns: the rules, the dates, the course picks, the citations. A wrong answer falls back to plain rules. |
-| **Measured** | Helpdesk: the right page in the top 3 for 27–28 of 28 questions (26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 35 test questions, median 2.4 s. 125 automated tests, run on Ubuntu after every push. |
+| **Measured** | Helpdesk: on about 260 real Metropolia pages, the right page in the top 3 for 27 of 28 questions, 30 of 30 more, and 21 of 24 kept untouched for the final check. Assistant: 34 of 35 test questions, median 2.4 s. 129 automated tests, run on Ubuntu after every push. |
 | **Permission** | Metropolia's public pages are used with Metropolia's permission, behind a login ([details](#use-of-metropolias-content)). |
 | **Built with** | Python, Flask, SQLite, FAISS, Jinja, JavaScript; a local model through Ollama (qwen3:4b-instruct, bge-m3). Nothing leaves the computer. |
 | **Try it** | [Quick start](#quick-start): about five minutes. |
@@ -81,7 +81,7 @@ writes**; then the code checks the result.
 | **Plans every deadline** | After each sync, every new deadline gets 2–5 concrete steps on the days before it, around the lessons and the work already planned. Two reminders per deadline. |
 | **What to study today** | The code picks the two closest deadlines and one open roadmap topic; the model words each as an action that fits the free time. |
 | **Study roadmaps** | A course's topics in stages, from its Moodle page, a PDF or a few words, with what each topic builds on. |
-| **Metro Helpdesk** | Answers about student services and the student's own courses from the sources only, with links. When the sources do not say, it says so. Hybrid search: keyword (FTS5) and vectors (bge-m3, FAISS), merged by reciprocal rank fusion, plus HyDE. |
+| **Metro Helpdesk** | Answers about student services and the student's own courses from the sources only, with links. When the sources do not say, it says so. Hybrid search: keyword (FTS5), vectors (bge-m3, FAISS) and page cards, merged page by page by reciprocal rank fusion, plus HyDE. |
 | **Assistant** (Ask AI) | Answers from the app's data through tools, and acts: reminders, notes, a hand-in, a roadmap. Its numbers and dates are written by the code, and it never says it did something it did not. |
 
 Without Ollama the same features run on plain rules, and the page says "rules" instead of "AI".
@@ -103,11 +103,21 @@ tool was used **and** the answer has the right facts.
 
 \* The test's wording check missed a correct answer ("Reminded you" instead of "Reminder"); the reminder was made.
 
-**Metro Helpdesk:** 28 labelled questions, Recall@3 (the right page in the top 3) and MRR. On about 260 real Metropolia
-pages: keyword 21, semantic 24, hybrid 25, hybrid + HyDE 26 of 28 (MRR 0.87). On the 22 demo pages: 27–28 of 28. A reranker
-was measured too and left off.
+**Metro Helpdesk:** Recall@3 (the right page in the top 3) and MRR on about 260 real Metropolia pages, for the search
+the answers use (hybrid + HyDE). Three labelled sets: 28 questions, 30 more, and 24 kept untouched until the search
+settings were chosen.
 
-**What testing caught.** Testing and using the app found 24 faults. Six of them:
+| Question set | Before | After |
+| --- | --- | --- |
+| 28 questions | 24 (MRR 0.83) | **27** (MRR 0.89) |
+| 30 more | 29 (MRR 0.85) | **30** (MRR 0.89) |
+| 24 untouched | 21 (MRR 0.75) | 21 (MRR **0.82**) |
+
+The gain came from fusing the searches by page, not by passage, and from a page card (its title and headings) for each
+page. The misses left are about content: a page that is mostly phone numbers, a page of links to pages not read. On the 22
+demo pages: 27–28 of 28. A reranker was measured too and left off.
+
+**What testing caught.** Testing and using the app found 25 faults. Six of them:
 
 | Found | Now |
 | --- | --- |
@@ -185,8 +195,8 @@ If Metropolia offered a sign-in for apps like this (OMA, Moodle, the timetable),
 ## Tests
 
 ```bash
-python -m pytest                    # 125 tests; no model needed
-flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR per method
+python -m pytest                    # 129 tests; no model needed
+flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR per method (--set more | test: the other sets)
 flask --app demo ai-eval            # the assistant's 35 questions (needs Ollama; runs on a copy of the demo)
 ```
 
@@ -222,7 +232,7 @@ metro/
   ai/roadmap.py        the roadmap builder
   rag/                 Metro Helpdesk: ingest, clean, chunk, embed, index, search, answer, evaluate
   templates/, static/  the pages and one stylesheet (light and dark)
-tests/                 125 pytest tests
+tests/                 129 pytest tests
 ```
 
 </details>
@@ -232,7 +242,9 @@ tests/                 125 pytest tests
 
 ```
 question ─┬─ keyword search (SQLite FTS5, BM25) ──┐
-          └─ vector search (bge-m3, FAISS) ───────┴─ reciprocal rank fusion ─ top 5 passages ─ grounded answer ─ checked citations
+          ├─ vector search (bge-m3, FAISS) ───────┤
+          ├─ page cards (title + headings) ───────┼─ rank fusion, page by page ─ top 5 passages ─ grounded answer ─ checked citations
+          └─ HyDE (an imagined passage) ──────────┘
 ```
 
 - **Sources:** 22 demo pages written for the app, plus the student's own data; Metropolia's public pages only behind the
@@ -241,6 +253,8 @@ question ─┬─ keyword search (SQLite FTS5, BM25) ──┐
 - **Chunks:** menus, footers and author lists dropped; about 300 words following the headings, with 50 words of overlap.
 - **Why hybrid:** questions mix exact terms ("MPA1010", "OMA") with meaning ("I can't concentrate"). Keyword search finds the
   first, vectors the second; reciprocal rank fusion merges them by rank, since their scores are not on the same scale.
+- **Page by page:** each search's list counts a page once, at its best passage; otherwise one long page fills the top
+  places. A page card (the title and headings in one vector) finds overview pages whose passages are lists.
 - **HyDE:** the model writes a short imagined guide passage for the question, searched by meaning as a third vote.
 - **Grounded answers:** each passage gets an id (S1, S2…); the model cites ids, the code keeps only real ones and makes the
   links. With no strong match, the answer says it could not verify it.

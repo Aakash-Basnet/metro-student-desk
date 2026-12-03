@@ -237,7 +237,10 @@ def auto_check():
     if not in_use():
         return None          # Metropolia's pages are switched off, or the view is the demo
     keys = due_sources()
-    if not keys or not _running.acquire(blocking=False):
+    if not keys:
+        _embed_what_is_missing()        # e.g. the page cards of pages read before they existed
+        return None
+    if not _running.acquire(blocking=False):
         return None
     try:
         def crawled(name, done, total, url):          # the page shows this reading too
@@ -249,6 +252,20 @@ def auto_check():
     except Exception:
         set_setting('kb_progress', {'running': False, 'step': 'Failed', 'error': traceback.format_exc(limit=2)[-400:]})
         raise
+    finally:
+        _running.release()
+
+
+def _embed_what_is_missing():
+    """Passages or page cards with no vector of the current model get one, between crawls (never during one)."""
+    from . import embeddings
+    m = embeddings.model()
+    if not query('SELECT 1 FROM kb_documents WHERE card IS NULL OR card_model != ? LIMIT 1', (m,), one=True) and             not query('SELECT 1 FROM kb_chunks WHERE embedding IS NULL OR embed_model != ? LIMIT 1', (m,), one=True):
+        return 0
+    if not embeddings.available() or not _running.acquire(blocking=False):
+        return 0
+    try:
+        return index.embed_missing()
     finally:
         _running.release()
 

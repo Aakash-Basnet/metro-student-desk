@@ -199,3 +199,12 @@ def test_oma_record_is_a_marked_mock(client):
     r = oma_demo.view()
     assert r['credits'] == 18 and r['grade'] == 4                     # 4, 5, 3, 4 weighted by credits: a whole number
     assert [t['label'] for t in r['terms']] == ['Spring 2026', 'Autumn 2025']   # Communication Skills, graded in January: autumn
+
+
+def test_the_two_views_of_the_demo_record_agree():
+    """The demo's own record and its OMA mock show the same courses: passed, running now and next semester."""
+    from metro import cli, oma_demo
+    mine = {c[0]: c[4] for c in cli.DEMO_COURSES}
+    assert all(mine.get(n[0]) == 'planned' for n in oma_demo.NEXT)
+    assert {c[0] for c in oma_demo.RUNNING} <= {k for k, v in mine.items() if v == 'running'}
+    assert {c[0] for c in oma_demo.PASSED} == {k for k, v in mine.items() if v == 'passed'}

@@ -17,6 +17,10 @@ from . import chunking, embeddings, search
 
 EVAL_FILE = os.path.join(os.path.dirname(__file__), 'eval_set.json')         # labelled on Metropolia's real pages
 DEMO_FILE = os.path.join(os.path.dirname(__file__), 'eval_demo.json')        # the same questions, on the demo pages
+# two more sets on Metropolia's real pages: 'more' was written before the search was tuned and used to choose its settings
+# with the main set; 'test' was written after and kept untouched until the settings were chosen, to check them
+SETS = {'more': os.path.join(os.path.dirname(__file__), 'eval_more.json'),
+        'test': os.path.join(os.path.dirname(__file__), 'eval_test.json')}
 
 
 def load(path=None):
@@ -46,7 +50,7 @@ def readable(questions):
 MODES = ('keyword', 'vector', 'hybrid', 'rerank', 'hyde')
 
 
-def run(questions=None, k=3, modes=MODES, progress=None):
+def run(questions=None, k=3, modes=MODES, progress=None, save=True):
     questions = questions if questions is not None else load()
     asked, unread = readable(questions)
     result = {'at': now_iso(), 'k': k, 'questions': len(asked), 'unread': [q['q'] for q in unread], 'methods': {}, 'rows': [],
@@ -77,7 +81,8 @@ def run(questions=None, k=3, modes=MODES, progress=None):
                                    'mrr': round(rr / max(1, len(asked)), 3), 'ran_as': used,
                                    'seconds_per_question': round((time.time() - t0) / max(1, len(asked)), 2)}
     result['rows'] = list(rows.values())
-    set_setting('kb_eval', result)
+    if save:                                   # the page shows the main set's last run
+        set_setting('kb_eval', result)
     return result
 
 

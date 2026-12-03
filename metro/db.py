@@ -125,7 +125,9 @@ CREATE TABLE IF NOT EXISTS kb_documents (
   content_hash TEXT NOT NULL,
   etag TEXT NOT NULL DEFAULT '',
   last_modified TEXT NOT NULL DEFAULT '',
-  fetched_at TEXT NOT NULL
+  fetched_at TEXT NOT NULL,
+  card BLOB,                          -- the page card: one vector of the title and section headings (what the page is about)
+  card_model TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS kb_chunks (
   id INTEGER PRIMARY KEY,
@@ -224,6 +226,10 @@ def _init(conn):
     # added later: a reminder's time of day (HH:MM, or '' for the whole day)
     if 'at_time' not in [r['name'] for r in conn.execute('PRAGMA table_info(tasks)')]:
         conn.execute("ALTER TABLE tasks ADD COLUMN at_time TEXT NOT NULL DEFAULT ''")
+    # added later: the page card, a vector of a page's title and headings (search.cards)
+    if 'card' not in [r['name'] for r in conn.execute('PRAGMA table_info(kb_documents)')]:
+        conn.execute('ALTER TABLE kb_documents ADD COLUMN card BLOB')
+        conn.execute("ALTER TABLE kb_documents ADD COLUMN card_model TEXT NOT NULL DEFAULT ''")
     # (a roadmap built before prerequisites existed gets its links from "Work out the links" on its page: the model)
     conn.execute("UPDATE roadmaps SET goal = description WHERE goal = '' AND description != ''")
     # an older failed sync could log the whole link (a requests error repeats it): such lines are removed

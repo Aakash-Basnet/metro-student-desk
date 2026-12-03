@@ -15,12 +15,15 @@ from .. import clock
 from ..db import query, setting
 from . import embeddings
 
-RRF_K = 60
-CANDIDATES = 20          # from each search before the fusion
+# The fusion: chosen on two labelled sets (58 questions) and checked on a third, untouched one (24): see DEVELOPMENT.md.
+RRF_K = 10               # small: first place in one search counts more than tenth place in two
+CANDIDATES = 20          # passages kept after the fusion
+POOL = 60                # passages asked of each search before the fusion (many are of the same page)
+WEIGHTS = {'keyword': 0.5, 'vector': 1.0, 'hyde': 1.0, 'card': 0.5, 'rerank': 1.0}   # each search's vote in the fusion
 PER_DOCUMENT = 2         # at most this many chunks of one page in the answer, so the sources vary
 MIN_COSINE = 0.45        # a signal, not a calibrated probability: below it a vector match alone is weak
-MIN_COVERAGE = 0.34
-STALE_AFTER = __import__('datetime').timedelta(days=7)   # a page of Metropolia's not refreshed for a week is left out      # the share of the question's words the best chunk has, for a keyword-only match
+MIN_COVERAGE = 0.34      # the share of the question's words the best chunk has, for a keyword-only match
+STALE_AFTER = __import__('datetime').timedelta(days=7)   # a page of Metropolia's not refreshed for a week is left out
 
 STOP = set('''a an and are as at be been but by can could do does did for from had has have how i if in into is it its me my of on or
 our so that the their them then there these they this to was we were what when where which who why will with would you your
@@ -138,12 +141,35 @@ def vector(q, k=CANDIDATES, source=None, qvec=None):
     return scored[:k]
 
 
-def rrf(rankings, k=RRF_K):
-    """RRF(d) = sum over the searches of 1 / (k + rank of d in that search)."""
+_cards = {'key': None, 'first': [], 'matrix': None}
+
+
+def cards(q=None, k=30, qvec=None):
+    """The page cards nearest the question (title and headings, one vector a page) -> [first passage id of each page]."""
+    from ..db import db_path
+    key = (db_path(), setting('kb_version', 0) or 0, embeddings.model())
+    with _lock:
+        if _cards['key'] != key:
+            rows = query('SELECT d.id, d.card, MIN(c.id) AS first FROM kb_documents d JOIN kb_chunks c ON c.document_id = d.id '
+                         'WHERE d.card IS NOT NULL AND d.card_model = ? GROUP BY d.id', (embeddings.model(),))
+            _cards.update(key=key, first=[r['first'] for r in rows],
+                          matrix=np.array([embeddings.unpack(r['card']) for r in rows], dtype='float32') if rows else None)
+    if _cards['matrix'] is None:
+        return []
+    if qvec is None:
+        qvec = embeddings.embed([q])[0]
+    sims = _cards['matrix'] @ np.array(qvec, dtype='float32')
+    return [_cards['first'][i] for i in np.argsort(-sims)[:k]]
+
+
+def rrf(rankings, k=None, weights=None):
+    """RRF(d) = sum over the searches of weight / (k + rank of d in that search)."""
+    k = RRF_K if k is None else k
     scores = {}
-    for ranking in rankings:
+    for i, ranking in enumerate(rankings):
+        w = weights[i] if weights else 1.0
         for rank, cid in enumerate(ranking, start=1):
-            scores[cid] = scores.get(cid, 0.0) + 1.0 / (k + rank)
+            scores[cid] = scores.get(cid, 0.0) + w / (k + rank)
     return sorted(scores, key=scores.get, reverse=True), scores
 
 
@@ -211,6 +237,21 @@ def hypothetical(q):
         return ''
 
 
+def fuse(rankings, meta, weights=None):
+    """RRF over PAGES, not passages: each search's list is first cut to the pages that may be used now, each page once, at
+    its best passage. Fused passage by passage, one long page took several places in a list (seven of the top ten for a
+    question about stress) and pushed the page that answers out of reach. -> (passage ids, best page first; {id: score})."""
+    ok = usable()
+    weights = weights or [1.0] * len(rankings)
+    keep = [[c for c in r if c in meta and ok(meta[c]['source'], meta[c].get('fetched_at'))] for r in rankings]
+    pages = [list(dict.fromkeys(meta[c]['document_id'] for c in r)) for r in keep]
+    page_order, page_score = rrf(pages, weights=weights)
+    _, chunk_score = rrf(keep, weights=weights)
+    at = {d: i for i, d in enumerate(page_order)}
+    order = sorted(chunk_score, key=lambda c: (at[meta[c]['document_id']], -chunk_score[c]))
+    return order, {c: page_score[meta[c]['document_id']] for c in order}
+
+
 def usable():
     """-> ok(source, fetched_at): may a page of this source be used now? Metropolia's conditions: its pages only behind the
     owner's login, and only while kept up to date (a week). Behind the login never a made-up demo page."""
@@ -232,15 +273,25 @@ def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
 
     mode: 'hybrid' (both, fused), 'keyword' or 'vector'. Hybrid falls back to keyword-only without an embedding model.
     """
-    kw = keyword(q, source=source) if mode in ('hybrid', 'keyword') else []
-    vec = []
+    kw = keyword(q, k=POOL, source=source) if mode in ('hybrid', 'keyword') else []
+    vec, qvec = [], None
     if mode in ('hybrid', 'vector'):
         try:
-            vec = vector(q, source=source)
+            qvec = embeddings.embed([q])[0] if embeddings.available() else None
+            vec = vector(q, k=POOL, source=source, qvec=qvec) if qvec is not None else []
         except Exception:  # noqa: BLE001 - Ollama stopped mid-way: keyword-only
             vec = []
     used = mode if mode != 'hybrid' else ('hybrid' if vec else 'keyword')
     rankings = [r for r in ([c for c, _ in kw], [c for c, _ in vec]) if r]
+    weights = [WEIGHTS['keyword']] * bool(kw) + [WEIGHTS['vector']] * bool(vec)
+    if mode == 'hybrid' and vec and not source:
+        try:
+            card = cards(qvec=qvec)        # another vote: the pages whose title and headings are nearest the question
+        except Exception:  # noqa: BLE001
+            card = []
+        if card:
+            rankings.append(card)
+            weights.append(WEIGHTS['card'])
     if expand is None:
         expand = mode == 'hybrid' and bool(setting('kb_expand', True))   # measured: Recall@3 25 -> 26, MRR 0.79 -> 0.87
     if expand and vec:
@@ -249,15 +300,16 @@ def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
         if hyp:
             # the imagined passage searched by meaning is a THIRD vote: it cannot overrule the question's own two searches
             try:
-                hv = vector(hyp, source=source)
+                hv = vector(hyp, k=POOL, source=source)
             except Exception:  # noqa: BLE001
                 hv = []
             if hv:
                 rankings.append([c for c, _ in hv])
+                weights.append(WEIGHTS['hyde'])
                 vec = vec + [x for x in hv if x[0] not in dict(vec)]
                 used = 'hybrid+hyde'
-    order, fused = rrf(rankings)
-    meta = chunks_by_id(order[:CANDIDATES * 2])
+    meta = chunks_by_id({c for r in rankings for c in r})
+    order, fused = fuse(rankings, meta, weights)
     kw_rank = {c: i for i, (c, _) in enumerate(kw, 1)}
     vec_rank = {c: i for i, (c, _) in enumerate(vec, 1)}
     cos = dict(vec)
@@ -270,7 +322,9 @@ def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
             ranked = [c['id'] for c in rerank(q, top)]
             # the model's order is a THIRD vote in the fusion (next to keyword and semantic), not the final word:
             # it lifts a page both searches missed, but cannot overrule two searches that agree
-            order, fused = rrf([r for r in ([c for c, _ in kw], [c for c, _ in vec], ranked) if r])
+            pairs = [(r, w) for r, w in (([c for c, _ in kw], WEIGHTS['keyword']), ([c for c, _ in vec], WEIGHTS['vector']),
+                                         (ranked, WEIGHTS['rerank'])) if r]
+            order, fused = fuse([r for r, _ in pairs], meta, [w for _, w in pairs])
     picked, per_doc = [], {}
     ok = usable()
     for cid in order:

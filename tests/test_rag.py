@@ -90,7 +90,7 @@ def test_rrf_matches_the_guide_example():
     # keyword ranks: A1 C2 B4 D8, vector ranks: B1 C2 D3 A8 -> C is strong in both and comes first
     kw = ['A', 'C', 'x1', 'B', 'x2', 'x3', 'x4', 'D']
     vec = ['B', 'C', 'D', 'y1', 'y2', 'y3', 'y4', 'A']
-    order, scores = search.rrf([kw, vec])
+    order, scores = search.rrf([kw, vec], k=60)                # the guide's constant
     assert order[0] == 'C'
     assert scores['C'] == pytest.approx(2 / 62)
     assert scores['A'] == pytest.approx(1 / 61 + 1 / 68)
@@ -377,3 +377,34 @@ def test_hyde_is_a_third_vote_used_only_to_search(kb, monkeypatch):
     asked.clear()
     s.search('enrol', mode='keyword')                                      # keyword-only: no model call
     assert asked == []
+
+
+def test_the_fusion_counts_each_page_once(app):
+    """A long page with many passages near the top of one search must not push out the page the other search found."""
+    meta = {c: {'document_id': d, 'source': 'my-data', 'fetched_at': ''} for c, d in
+            [('p1', 'P'), ('p2', 'P'), ('p3', 'P'), ('p4', 'P'), ('q1', 'Q'), ('r1', 'R')]}
+    order, scores = search.fuse([['p1', 'p2', 'p3', 'p4', 'q1'], ['q1', 'r1']], meta)
+    pages = list(dict.fromkeys(meta[c]['document_id'] for c in order))
+    assert pages[:2] == ['Q', 'P']             # Q: 2nd page in one list, 1st in the other; P: four passages but one page
+    assert order.index('p1') < order.index('p2')   # within a page, its best passage first
+
+
+def test_page_cards_find_an_overview_page_by_its_title(kb):
+    """The page card (title + headings) is embedded with the passages and searched in hybrid mode."""
+    from metro.db import query
+    assert not query('SELECT 1 FROM kb_documents WHERE card IS NULL')
+    found = search.cards('enrolment')
+    assert found and query('SELECT url FROM kb_documents d JOIN kb_chunks c ON c.document_id = d.id WHERE c.id = ?',
+                           (found[0],), one=True)['url'].endswith('/enrolment')
+    assert index.card_text('Library', ['Library', 'Opening hours', 'Opening hours', 'E-books']) == 'Library. Opening hours; E-books'
+
+
+def test_missing_page_cards_are_filled_in_the_background(kb, monkeypatch):
+    """Pages read before page cards existed get theirs from the background check, between crawls."""
+    from metro.db import execute, query
+    from metro.rag import ingest, sources
+    execute('UPDATE kb_documents SET card = NULL')
+    monkeypatch.setattr(sources, 'in_use', lambda: True)
+    monkeypatch.setattr(ingest, 'due_sources', lambda: [])
+    ingest.auto_check()
+    assert not query('SELECT 1 FROM kb_documents WHERE card IS NULL')

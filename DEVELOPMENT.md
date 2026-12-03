@@ -33,6 +33,8 @@ to work, where a rule is written) are left to the student. The AI went where tho
   what is possible and writes. Every AI output is checked before it is saved, and each feature has a plain-rules fallback.
 - **Hybrid search.** Student questions mix exact terms ("MFA", "OMA") with meaning ("I can't concentrate"): keyword search
   for the first, vectors for the second, merged by reciprocal rank fusion.
+- **Measure on questions the tuning never saw.** The search settings were chosen on 58 labelled questions and then checked
+  on 24 more, written afterwards and kept untouched until then. Tuning until the first 28 all pass would only fit the test.
 - **Only official exports and public pages.** Personal data comes from the calendar links. The curricula site answers
   automated readers with a browser check, so it is left out rather than worked around.
 - **Permission first.** I asked Metropolia Communications on 30 November 2026 about using its public pages; it allowed them on
@@ -70,6 +72,9 @@ Each was found by testing or by using the app, and fixed.
   (7 of 28): each data set now has its own key.
 - The demo's own database still held Metropolia's pages and chat answers quoting them, from an early version: they were never
   searched, but the open view listed them. The demo now removes them by itself.
+- Searching passage by passage, one long page could fill seven of the top ten places, and the page that answered was
+  pushed out ("I feel overwhelmed, who can I talk to?"). The searches now count each page once, at its best passage, and a
+  page card (title and headings) finds overview pages whose passages are lists of services or links.
 - The evaluation ran inside the page request: with the local AI, minutes of a waiting browser. It now runs in the background
   with its progress, and a question whose page is not read yet is listed apart instead of counted as a miss.
 
@@ -98,14 +103,20 @@ Each was found by testing or by using the app, and fixed.
 
 ## What was measured
 
-**Metro Helpdesk**, 28 labelled questions on about 260 real Metropolia pages:
+**Metro Helpdesk**, about 260 real Metropolia pages, Recall@3 (the right page in the top 3) and MRR. The first 28 questions:
 
-| Method | Recall@3 | MRR |
+| Method | Before | After |
 | --- | --- | --- |
-| Keyword only | 21 / 28 | 0.685 |
-| Semantic only | 24 / 28 | 0.864 |
-| Hybrid | 25 / 28 | 0.793 |
-| Hybrid + HyDE (used) | 26 / 28 | 0.868 |
+| Keyword only | 24 / 28 (0.735) | 24 / 28 (0.735) |
+| Semantic only | 24 / 28 (0.864) | 24 / 28 (0.864) |
+| Hybrid | 25 / 28 (0.836) | 26 / 28 (0.858) |
+| Hybrid + HyDE (used) | 24 / 28 (0.829) | **27 / 28 (0.888)** |
+
+Hybrid + HyDE on the other two sets: 30 more questions 29 → 30 (MRR 0.85 → 0.89); 24 untouched questions 21 → 21 (MRR 0.75
+→ 0.82). Before and after were measured on the same copy of the pages (read on 3 December). "After" is pages fused once
+each, a page card per page, a larger pool (60 passages a search), keyword search at half a vote and k = 10 in the fusion.
+The misses left are about content: an overview page that is mostly phone numbers, a page of links whose targets are not
+read, and "who can I talk to" for a page that says "someone to listen".
 
 On the 22 demo pages all methods reach 27–28 of 28: a small, clean set shows the pipeline works, not that it is better.
 
@@ -117,11 +128,13 @@ test's own wording check), median 2.4 s. A small model does not answer the same 
 ## Tried and dropped
 
 - **A reranker:** one more right page in the top 3, but many first answers pushed down (MRR 0.79 → 0.74). Off.
+- **Fusion settings alone** (pool, k, the keyword's vote): ±1 question on each set, not the cause. Fusing by page and the
+  page card were.
 - **A roadmap tree that only repeated the topic order:** a separate pass now asks which earlier topics each one builds on.
 
 ## Testing
 
-125 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
+129 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
 (with a fake model), the roadmap, the Helpdesk pipeline, the advisor, the assistant's tools, the login and the pages. Every
 page was also checked by hand in both themes, with and without the model.
 

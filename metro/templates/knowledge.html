@@ -177,7 +177,8 @@
         <li><b>Keyword search</b> finds the exact words, course codes and room numbers (SQLite FTS5, ranked by BM25)</li>
         <li><b>Semantic search</b> finds the same idea in other words ({{ embed_model }} embeddings, searched in a vector index)</li>
         <li><b>Question expansion (HyDE)</b> the model imagines a short guide passage for the question, and it is searched by meaning too: it bridges your words and the guide's (only used to search, never shown)</li>
-        <li><b>Reciprocal rank fusion</b> merges the lists by rank into the top 5 passages</li>
+        <li><b>Page cards</b> each page's title and headings in one vector: finds overview pages whose text is a list</li>
+        <li><b>Reciprocal rank fusion</b> merges the lists by rank, each page once, into the top 5 passages</li>
         <li><b>The local model</b> ({{ ai.model }}) answers only from those passages and cites them</li>
         <li><b>The code checks</b> every citation and contact detail; "not found" is said plainly, never guessed</li>
       </ol>
@@ -208,9 +209,10 @@
                 <div class="fbox kw">Keyword search<small>FTS5 MATCH, ranked by BM25</small></div>
                 <div class="fbox vec">Semantic search<small>question → {{ embed_model }} → nearest vectors in FAISS (cosine)</small></div>
                 <div class="fbox vec">HyDE<small>an imagined guide passage → nearest vectors (a third vote)</small></div>
+                <div class="fbox vec">Page cards<small>title + headings of each page → nearest pages</small></div>
               </div>
               <span class="farrow">→</span>
-              <div class="fbox fuse">Reciprocal rank fusion<small>score = Σ 1 / ({{ rrf_k }} + rank)</small><small>top 5, at most 2 a page</small></div>
+              <div class="fbox fuse">Reciprocal rank fusion<small>score = Σ weight / ({{ rrf_k }} + rank), each page once</small><small>top 5, at most 2 a page</small></div>
             </div>
             <span class="farrow">→</span>
             <div class="fbox ai">{{ ai.model }}<small>answers from the passages, cites [S1], [S2]</small></div>

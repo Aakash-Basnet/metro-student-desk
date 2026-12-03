@@ -19,6 +19,10 @@ DEMO_COURSES = [
     ('TX00EX20', 'Web Basics', 5, 'Core', 'passed', '3'),
     ('TX00EX33', 'Communication Skills', 3, 'Languages', 'passed', '4'),
     ('TX00EZ50', 'Cloud Services', 5, 'Elective', 'planned', ''),
+    # next semester, as the OMA mock shows them (oma_demo.NEXT): the two views of the demo record agree
+    ('TX00EZ20', 'Data Structures and Algorithms', 5, 'Core', 'planned', ''),
+    ('TX00EZ12', 'Operating Systems', 5, 'Core', 'planned', ''),
+    ('TX00EZ71', 'Finnish 2', 3, 'Languages', 'planned', ''),
 ]
 
 # weekday (0 = Monday), start, end, course code, title, room
@@ -324,10 +328,12 @@ def register(app):
             click.echo(f"{source}: {s['docs']} pages, {s['chunks']} chunks, {s['embedded']} embedded, last read {s['fetched']}")
 
     @kb.command('eval')
-    def kb_eval():
+    @click.option('--set', 'which', default='main', type=click.Choice(['main', 'more', 'test']),
+                  help="main: the 28 questions (also on the page); more: 30 more; test: 24 kept untouched while the search was tuned.")
+    def kb_eval(which):
         """Recall@3 and MRR of keyword-only, vector-only and hybrid retrieval on the labelled questions."""
         from .rag import evaluate
-        r = evaluate.run()
+        r = evaluate.run(evaluate.load(evaluate.SETS[which]) if which != 'main' else None, save=which == 'main')
         click.echo(f"{r['questions']} questions, {r['config']}")
         for mode, m in r['methods'].items():
             click.echo(f"  {mode:8} " + (m['skipped'] if 'skipped' in m else
