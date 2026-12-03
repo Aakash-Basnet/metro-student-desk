@@ -96,6 +96,12 @@ I was already working on a larger personal project with a study and planning par
 - **A final full check from a fresh clone** found two more: "Remind me on Friday at 3pm to book a study room" was read as a
   question about Friday's classes ("room"), and "Which courses can't I register for?" listed the picks. The test set had missed
   both, because the right words were in the cards; it now also checks the first line of the answer.
+- **A quality check of the content, not only the tools** (2026-12-03): the advisor was stable and every number in its reasons
+  right in five runs, but a reminder said "On Tuesday, December 5" for a Saturday, an exam plan named chapters the course never
+  mentioned (the prompt forbids it, the model did it anyway), and a follow-up ("and next week?") was answered from memory with
+  an invented exam, for which a reminder was then set. Fixed in code: dates are taken out of reminders, names the assignment
+  does not give are taken out of steps, follow-ups are completed from the earlier question, and an answer about data with dates
+  but no tool behind it is replaced.
 - **A keyword match on one common word counted as an answer:** "How do I apply for a resit?" matched pages about *applying*.
   A keyword-only match is now not enough when half or more of the question's words appear nowhere in the sources.
 
@@ -125,7 +131,7 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 ## Testing
 
-- 103 automated tests (pytest) cover:
+- 107 automated tests (pytest) cover:
   - parsing the calendars, the Moodle sync and the duplicate checks;
   - the date checks on AI plans (with a fake model);
   - the roadmap assembly;

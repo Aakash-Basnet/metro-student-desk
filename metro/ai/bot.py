@@ -249,8 +249,14 @@ def run_tool(name, args, sources=None):
         return search_knowledge(args.get('query'), sources if sources is not None else {})
     if name == 'deadlines':
         days = int(args.get('days') or 14)
-        rows = query("SELECT * FROM assignments WHERE status = 'open' AND due IS NOT NULL AND due < ? ORDER BY due",
-                     (clock.iso(clock.now() + timedelta(days=days)),))
+        start = _day(args.get('start')) if args.get('start') else None
+        if start:      # a window from a later day (next week): late ones are not part of it
+            lo, hi = clock.day_bounds(start)[0], clock.day_bounds(start + timedelta(days=days - 1))[1]
+            rows = query("SELECT * FROM assignments WHERE status = 'open' AND due IS NOT NULL AND due >= ? AND due <= ? ORDER BY due",
+                         (clock.iso(lo), clock.iso(hi)))
+        else:
+            rows = query("SELECT * FROM assignments WHERE status = 'open' AND due IS NOT NULL AND due < ? ORDER BY due",
+                         (clock.iso(clock.now() + timedelta(days=days)),))
         return [{'id': a['id'], 'title': a['title'], 'course': a['course_name'] or a['course_code'], 'due': _when(a['due']),
                  'days_left': clock.days_left(a['due'])} for a in rows]
     if name == 'assignments':
@@ -577,6 +583,23 @@ def _week_start(text):
     return today, 7 - today.weekday()        # the rest of this week
 
 
+FOLLOW_UP = re.compile(r"^\s*(and|what about|how about|same for|also)\b|^\s*(which|what) (one )?of (those|them|these)\b|^\s*(and )?(the )?(next|this) week\b", re.I)
+TIME_WORDS = re.compile(r'\b(this week|next week|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b', re.I)
+
+
+def complete_follow_up(text, previous):
+    """"and next week?" after "What is due this week?" -> "What is due next week?"; other follow-ups keep the previous question
+    beside them, so the code's routes see what is meant. A full question is left as it is."""
+    if not previous or not FOLLOW_UP.search(text) or len(text.split()) > 9:
+        return text
+    when = TIME_WORDS.search(text)
+    if when and TIME_WORDS.search(previous):
+        return TIME_WORDS.sub(when.group(1), previous, count=1)
+    if when:
+        return f"{previous.rstrip('?. ')} {when.group(1)}?"
+    return f'{previous.rstrip("?. ")}: {text}'
+
+
 def _data_first(text):
     """A question that clearly asks for the student's own data: the code runs that tool first, so the model cannot answer it
     from the guide pages instead (measured: "When is my next exam?" went to the knowledge search)."""
@@ -611,6 +634,13 @@ def _data_first(text):
         return 'exams', {'course': _course_in(text)}
     if re.search(r'\bnext week\b', low) and re.search(r'\b(busy|full|heavy|stressful|workload)\b', low):
         return 'look_ahead', {'which': 'next'}
+    if re.search(r'\b(due|deadlines?|assignments?|hand in)\b', low) and re.search(r'\bnext week\b', low):
+        args = {'start': (clock.monday_of(clock.today()) + timedelta(days=7)).isoformat(), 'days': 7, 'label': 'next week'}
+        if re.search(r'\b(most urgent|soonest|first|priority|prioriti[sz]e)\b', low):
+            args['focus'] = 'urgent'          # "which of those is the most urgent?" about next week: within next week
+        return 'deadlines', args
+    if re.search(r'\b(most urgent|soonest|first|priority|prioriti[sz]e)\b', low) and re.search(r'\b(due|deadlines?|assignments?|those|these|them|which)\b', low):
+        return 'deadlines', {'days': 14, 'focus': 'urgent'}
     if re.search(r'\b(heaviest|busiest|fullest|hardest)\b', low) and re.search(r'\bweeks?\b', low):
         return 'look_ahead', {}
     if (re.search(r'\b(sign up|signup|register|enrol\w*|take|choose|pick)\b', low)
@@ -638,7 +668,7 @@ def _data_first(text):
         return 'notes_list', {'course': c} if c else {}
     if re.search(r'\b(next|upcoming|coming|when is|when\'s|when are|my)\b.*\b(exams?|midterms?|tentti)\b|\bexams?\b.*\b(when|coming|left)\b',
                  text, re.I) and not re.search(r'\b(stress|anxious|worried|talk to|who can)\b', text, re.I):
-        return 'exams', {}
+        return 'exams', {'nth': 2} if re.search(r'\b(after that|the other|second|next one after)\b', text, re.I) else {}
     if re.search(r'\b(credits?|ects|cr)\b', text, re.I) and re.search(r'\b(how many|still|left|need|missing|passed|done|have)\b', text, re.I):
         return 'credits', {}
     m = re.search(r'\bweek\s*(\d+)\b', text, re.I)
@@ -692,11 +722,17 @@ def reply(user_text):
     sources = {}
     cards = {}                       # one organised card per tool, made from its real result
     answer = ''
+    # the follow-up, made a whole question: a chain ("and on Monday?" then "what about next week?") unwinds to the first question
+    earlier = [r['content'] for r in reversed(query("SELECT content FROM chat WHERE role = 'user' ORDER BY id DESC LIMIT 4 OFFSET 1"))]
+    base = ''
+    for q in earlier:
+        base = complete_follow_up(q, base) if base else q
+    meant = complete_follow_up(user_text, base)
     wanted = action_wanted(user_text)
     nudged = False
     from flask import g
-    g.user_text = user_text
-    first = _data_first(user_text)
+    g.user_text = meant
+    first = _data_first(meant)
     for _ in range(5):
         if first:
             pairs = first if isinstance(first, list) else [first]
@@ -740,6 +776,10 @@ def reply(user_text):
                 cards[fn.get('name')] = card
             messages.append({'role': 'tool', 'content': json.dumps(result, default=str)[:8000]})
     answer = re.sub(r'\*\*(.+?)\*\*', r'\1', answer)  # plain text on the page
+    if not used and re.search(r'\b(due|deadline|exam|class|lesson|assignment|week|tomorrow|today)\b', meant, re.I) \
+            and re.search(r'\b\d{1,2}[:.]\d{2}\b|\b\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(mon|tue|wed|thu|fri|sat|sun)\b|\[[A-Z]\d+\]', answer, re.I):
+        # measured: "and next week?" answered from memory with an invented exam and fake source marks
+        answer = "I could not check that in your data. Ask it as a whole question, for example: 'What is due next week?'"
     if CLAIM.search(answer) and not done_ok:
         # it says it did something, but nothing was done: never let that stand
         answer = ('I could not do that: nothing was changed. Name the reminder or step a little more exactly '

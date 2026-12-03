@@ -224,3 +224,15 @@ def test_study_suggestions_react_to_a_tick(app, client):
     client.post(f'/roadmaps/{rid}/topics/{ids[0]}')                  # the roadmap topic is done
     items = json.loads(query("SELECT value FROM settings WHERE key = 'study_today'", one=True)['value'])['items']
     assert items[-1]['kind'] == 'roadmap' and items[-1]['title'] == 'Classes' and items[-1].get('next')
+
+
+def test_the_models_dates_and_invented_names_are_taken_out():
+    """Measured 2026-12-03: a reminder said "On Tuesday, December 5" for a Saturday; a plan named chapters the course never did."""
+    from metro.ai.tasks import invented_names, no_dates
+    assert no_dates('On Tuesday, December 5, review your ER diagram.') == 'Review your ER diagram.'
+    assert no_dates('On 2026-12-04, make sure all exercises are completed.') == 'Make sure all exercises are completed.'
+    assert no_dates('Hand in the report by Friday.') == 'Hand in the report.'
+    assert no_dates('Check all content before the deadline.') == 'Check all content before the deadline.'
+    d = 'In Moodle, 90 minutes, chapters 1 to 6.'
+    assert invented_names('Review chapter 1: Sets and Logic', d) == 'Review chapter 1'
+    assert invented_names('Review chapter 3: Matrices', 'Chapter 3: Matrices and determinants') == 'Review chapter 3: Matrices'

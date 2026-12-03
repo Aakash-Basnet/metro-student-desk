@@ -75,3 +75,37 @@ def test_questions_never_change_anything_and_routes_stay_narrow(app):
     assert bot._data_first('summarise my week')[0][0] == 'week_classes'          # several tools for one question
     assert bot._data_first('is the AI working right now?')[0] == 'sync_status'
     assert bot._data_first('what room is my databases class in on Monday?') == ('classes', {'date': 'monday'})
+
+
+def test_follow_ups_become_whole_questions(app):
+    """Measured 2026-12-03: "and next week?" was answered from memory with an invented exam and fake source marks."""
+    seed_demo()
+    assert bot.complete_follow_up('and next week?', 'What is due this week?') == 'What is due next week?'
+    assert bot.complete_follow_up('which of those is the most urgent?', 'What is due next week?') == \
+        'What is due next week: which of those is the most urgent?'
+    assert bot.complete_follow_up('How do I enrol for the academic year?', 'What is due this week?') == \
+        'How do I enrol for the academic year?'                                      # a whole question stays as it is
+    name, args = bot._data_first('What is due next week?')
+    assert name == 'deadlines' and args['label'] == 'next week'
+    assert bot._data_first('What is due next week: which of those is the most urgent?')[1].get('focus') == 'urgent'
+    from metro.ai import blocks
+    lead = blocks.code_lead([blocks.build('deadlines', {'focus': 'urgent'}, bot.run_tool('deadlines', {'days': 14}))])
+    assert lead.startswith('Most urgent: ')
+
+
+def test_a_chain_of_follow_ups_unwinds(app):
+    seed_demo()
+    base = ''
+    for q in ['Which classes do I have tomorrow?', 'and on Monday?']:
+        base = bot.complete_follow_up(q, base) if base else q
+    assert bot.complete_follow_up('what about next week?', base) == 'Which classes do I have next week?'
+    assert bot._data_first('Which classes do I have next week?')[0] == 'week_classes'
+
+
+def test_the_exam_after_that(app):
+    seed_demo()
+    from metro.ai import blocks
+    name, args = bot._data_first('When is my next exam: and the one after that?')
+    assert (name, args) == ('exams', {'nth': 2})
+    exams = bot.run_tool('exams', {})
+    assert blocks.code_lead([blocks.build('exams', args, exams)]).startswith(f"The exam after that: {exams[1]['title']}")

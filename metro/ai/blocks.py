@@ -32,7 +32,8 @@ def build(name, args, result):
     """The card for one tool call, or None (the knowledge search answers in text with its sources)."""
     if name == 'deadlines' and isinstance(result, list):
         return {'type': 'groups', 'title': 'Deadlines', 'icon': 'assignments', 'cat': 'cat-due', 'count': len(result),
-                'groups': _due_groups(result), 'empty': 'Nothing due.'}
+                'groups': _due_groups(result), 'empty': 'Nothing due.', 'data': result,
+                'focus': (args or {}).get('focus', ''), 'label': (args or {}).get('label', '')}
 
     if name == 'assignments' and isinstance(result, list):
         open_ = [{'title': a['title'], 'right': a['due'], 'url': f"/assignments#a-{a['id']}"} for a in result if a['status'] == 'open']
@@ -72,7 +73,7 @@ def build(name, args, result):
                   'tag': filters.rel(e['days_left']), 'tag_cls': 'soon' if (e['days_left'] or 0) <= 7 else ''} for e in result]
         return {'type': 'groups', 'title': 'Exams', 'icon': 'assignments', 'cat': 'cat-due', 'count': len(items),
                 'groups': [{'label': 'Coming', 'cat': 'cat-due', 'items': items}] if items else [], 'empty': 'No exams coming.',
-                'data': result}
+                'data': result, 'nth': (args or {}).get('nth', 1)}
 
     if name == 'credits' and isinstance(result, dict):
         fmt = lambda n: f"{n:g} cr"  # noqa: E731
@@ -212,6 +213,15 @@ def code_lead(cards):
         if c['title'] == 'Deadlines':
             if not n:
                 return 'Nothing is due.'
+            data = c.get('data') or []
+            if c.get('focus') == 'urgent' and data:
+                a = min(data, key=lambda x: x['days_left'])
+                state = f"{-a['days_left']} days late" if a['days_left'] < 0 else 'due today' if a['days_left'] == 0 else f"due {a['due']}"
+                when = ' next week' if c.get('label') == 'next week' else ''
+                return (f"Most urgent{when}: {a['title']} ({a['course']}), {state}."
+                        + (f' Then {len(data) - 1} more.' if len(data) > 1 else ''))
+            if c.get('label') == 'next week':
+                return f"{n} due next week: " + '; '.join(f"{a['title']} ({a['due']})" for a in data[:4]) + '.'
             words = {'Late': 'late', 'Next 2 days': 'in the next 2 days', 'This week': 'later this week', 'Later': 'after that'}
             parts = [f'{v} {words.get(k, k.lower())}' for k, v in groups.items()]
             return f"{n} due soon: {', '.join(parts)}."
@@ -230,9 +240,11 @@ def code_lead(cards):
         if c['title'] == 'Exams':
             if not n:
                 return 'No exams coming.'
-            e, d = c['groups'][0]['items'][0], c['data'][0]
+            k = min(int(c.get('nth') or 1), n) - 1           # "and the one after that?": the second
+            e, d = c['groups'][0]['items'][k], c['data'][k]
             where = f", {d['place']}" if d.get('place') else ''
-            return f"Your next exam: {e['title']}, {e['right']} ({e['tag']}){where}." + (f' {n - 1} more after it.' if n > 1 else '')
+            first = 'Your next exam' if k == 0 else 'The exam after that'
+            return f"{first}: {e['title']}, {e['right']} ({e['tag']}){where}." + (f' {n - 1 - k} more after it.' if n - 1 - k > 0 else '')
         if c['title'] == 'Credits':
             d = c['data']
             return (f"You have {d['passed']:g} of {d['target']:g} credits; {d['still_needed']:g} still needed "

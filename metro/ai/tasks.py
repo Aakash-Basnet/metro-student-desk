@@ -21,6 +21,33 @@ SYSTEM = (
 )
 
 
+WEEKDAYS = r'(?:mon|tues|wednes|thurs|fri|satur|sun)day'
+MONTHS = r'(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*'
+_DATE = (rf'(?:(?:{WEEKDAYS},?\s*)?(?:{MONTHS}\s+\d{{1,2}}(?:st|nd|rd|th)?|\d{{1,2}}(?:st|nd|rd|th)?\s+{MONTHS}'
+         rf'|\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}\.\d{{1,2}}\.?(?:\d{{2,4}})?)|{WEEKDAYS})')
+
+
+def no_dates(text):
+    """A reminder shows on its own day, so the model's dates and weekdays are taken out (measured: "On Tuesday, December 5"
+    for a Saturday, and "On 2026-12-04")."""
+    import re
+    t = re.sub(rf'^\s*(?:on|by)\s+{_DATE}\s*,?\s*', '', text, flags=re.I)
+    t = re.sub(rf'\s*,?\s*\b(?:on|by|before)\s+{_DATE}\b', '', t, flags=re.I)
+    t = re.sub(r'\s{2,}', ' ', t).strip(' ,')
+    return (t[:1].upper() + t[1:]) if t else text
+
+
+def invented_names(title, description):
+    """'Review chapter 1: Sets and Logic' keeps only 'chapter 1' when the assignment does not name it (measured: the model
+    named chapters the course never mentioned, though the prompt forbids it)."""
+    import re
+
+    def keep(m):
+        name = m.group(2).strip()
+        return m.group(0) if name.lower() in description.lower() else m.group(1)
+    return re.sub(r'(\bchapters?\s+\d+(?:\s*(?:,|and|to|-)\s*\d+)*)\s*:\s*([^,.;()]+)', keep, title, flags=re.I).strip()
+
+
 def last_work_day(due_iso):
     due = clock.local(due_iso)
     last = due.date() - timedelta(days=1) if due.hour < 12 else due.date()
@@ -68,7 +95,7 @@ def _ai_plan(a, today, last):
         '',
         'Answer with this JSON:',
         '{"steps": [{"title": "short concrete step", "minutes": 60, "day": "YYYY-MM-DD"}], '
-        '"reminder": "one short sentence for the day before the deadline"}',
+        '"reminder": "one short sentence for the day before the deadline, with no date or weekday in it"}',
         ('This is an EXAM: plan revision sessions, the last one a final review; there is nothing to hand in.'
          if timetable.is_exam(a['title']) else 'The last step is checking and handing in.'),
         'Rules: 2 to 5 steps, in order; every day is one of the days above; minutes between 15 and 240;',
@@ -77,7 +104,7 @@ def _ai_plan(a, today, last):
     out = llm.ask_json(SYSTEM, prompt, num_predict=700, timeout=180)
     steps = []
     for s in out.get('steps') or []:
-        title = str(s.get('title') or '').strip()[:140]
+        title = invented_names(str(s.get('title') or '').strip()[:140], a['description'] or '')
         if not title:
             continue
         try:
@@ -91,7 +118,7 @@ def _ai_plan(a, today, last):
         steps.append({'title': title, 'day': day, 'minutes': max(15, min(240, minutes))})
     if not steps:
         raise llm.AIUnavailable('The model gave no steps.')
-    return steps[:5], str(out.get('reminder') or '').strip()[:200]
+    return steps[:5], no_dates(str(out.get('reminder') or '').strip()[:200])
 
 
 def _code_plan(a, today, last):
