@@ -13,7 +13,7 @@ A small Flask app that puts a Metropolia student's timetable, Moodle assignments
 | **Metropolia's problem** | Students who fall behind graduate late, and Metropolia's funding depends partly on completed degrees and graduation times. Guidance staff answer the same student-service questions again and again. And what a student needs is scattered over Lukkarikone, a Moodle page per course, the Student's Guide, the library and IT pages, and OMA. |
 | **The AI solution** | One local app that brings it together and acts on it: a plan for every deadline and a warning before a heavy week, what to study today, study roadmaps, a helpdesk that answers from the school's pages with its sources, an assistant that answers and acts, and a registration advisor that picks next semester's courses before the signup closes. |
 | **AI** | A local model (Qwen 3 4B through Ollama) with tool calling; hybrid RAG (SQLite FTS5 + bge-m3 vectors in FAISS, reciprocal rank fusion, HyDE). The code checks everything the model returns. Nothing leaves the computer. |
-| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 34 test questions about every page and the advisor, median 3 s. 107 automated tests. |
+| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 34 test questions about every page and the advisor, median 3 s (a single run can miss one or two: the local model does not answer the same way every time). 109 automated tests. |
 | **Permissions** | Metropolia Communications **granted permission** (3 December 2026) to use Metropolia's public pages, on two conditions: a password-protected demo, and content refreshed frequently. Metro meets both ([how](#use-of-metropolias-content)). OMA and the Moodle token still wait for an answer, so they stay mocked. |
 | **Built with** | Python, Flask, Jinja, SQLite, FAISS, plain JavaScript; Ollama (qwen3:4b-instruct, bge-m3). |
 | **Try it** | [Quick start](#quick-start-the-demo): about five minutes, then the local AI plans the demo semester. |
@@ -30,7 +30,7 @@ problems solved are in [DEVELOPMENT.md](DEVELOPMENT.md); the full documentation 
 | --- | --- | --- |
 | **Students fall behind and graduate late.** It costs the students time, and it costs Metropolia: a university of applied sciences is funded partly by completed degrees and graduation times. | Picks next semester's courses before the signup closes (the registration advisor). Sees the whole workload early, plans every deadline into steps on free days, warns about heavy weeks, says what to do today. | The local model chooses the courses that move the degree forward and explains each choice, after the code has checked every course against the rules; it turns raw deadlines into a doable plan, words the reminders and builds study roadmaps. The code checks every date and every pick. |
 | **Guidance staff answer the same questions again and again** (enrolment, extensions, exams, the thesis, IT). | Metro Helpdesk answers from the school's own pages, with the source, and says "I could not find it" instead of guessing. | Hybrid RAG with checked citations: the right page in the top 3 for 28 of 28 test questions. |
-| **The information is spread over many systems.** | One place for the timetable, the deadlines, the courses, the services and the study record, and an assistant that answers across all of it and acts. | Tool calling over the student's own data, every page of the app: 32 of 32 test questions answered right. |
+| **The information is spread over many systems.** | One place for the timetable, the deadlines, the courses, the services and the study record, and an assistant that answers across all of it and acts. | Tool calling over the student's own data, every page of the app and the advisor: 34 of 34 test questions answered right. |
 
 **The student's side.** Metropolia has almost everything a student needs; the problem is that it is scattered:
 - The timetable is in Lukkarikone.
@@ -248,7 +248,7 @@ If demo rows ever got into your own data: `flask --app app clean-demo` (a backup
 ## Tests and evaluations
 
 ```bash
-python -m pytest                    # 107 tests; no model needed
+python -m pytest                    # 109 tests; no model needed
 flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR, keyword vs semantic vs hybrid (+ rerank, + HyDE)
 flask --app demo ai-eval            # the assistant's 34 questions (needs Ollama; runs on a copy of the demo)
 ```
@@ -286,7 +286,7 @@ metro/
   rag/mydata.py        the student's own courses, assignments, roadmaps and degree as documents
   rag/evaluate.py      Recall@3 and MRR over eval_set.json
   templates/, static/  server-rendered pages; one stylesheet with a dark and a light theme; no framework
-tests/                 107 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
+tests/                 109 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
 ```
 
 ## Use of Metropolia's content

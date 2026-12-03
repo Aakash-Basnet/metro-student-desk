@@ -120,8 +120,10 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 - **On the demo pages** (the same 28 questions, rewritten to point at the 22 demo pages): keyword 27, semantic 28, hybrid 28, + HyDE 28. A small, clean set is much easier than the real site, so these numbers say the pipeline works, not that it is better.
 - **The assistant:** a test set of 34 questions (`flask --app demo ai-eval`) runs through the whole assistant: your data,
   actions, school services, and questions the sources do not cover. The first runs found seven faults (see above); after
-  the fixes, 24 of 24; with tools for every page of the app and 8 more questions, 32 of 32; with the advisor's questions, 34 of 34 in every run since, with a
-  median of about 3 s an answer.
+  the fixes, 24 of 24; with tools for every page of the app and 8 more questions, 32 of 32; with the advisor's questions, 34 of 34, with a median of about 3 s an answer. A single run can still miss one or two
+  (a reminder worded differently, a refusal phrased in a new way): the local model does not answer the same way every time.
+  One miss was a real fault: the demo answered from Metropolia's own pages left in its store; the search now never uses them
+  without the owner's login.
 - **Change checks:** checking the sources for changes takes about a second when nothing changed (the sitemap says which pages changed), against about ten minutes for a full read.
 
 ## Tried and dropped
@@ -131,7 +133,7 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 ## Testing
 
-- 107 automated tests (pytest) cover:
+- 109 automated tests (pytest) cover:
   - parsing the calendars, the Moodle sync and the duplicate checks;
   - the date checks on AI plans (with a fake model);
   - the roadmap assembly;
