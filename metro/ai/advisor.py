@@ -186,6 +186,7 @@ def advise(use_ai=True, today=None):
                   | {'closes': p['closes'].strftime('%a %d %b'), 'added': bool(p.get('added'))} for p in picks],
         'skipped': skipped,
         'not_possible': [{'code': p['code'], 'name': p['name'], 'why': '; '.join(p['why'])} for p in c['not_possible']],
+        'pace': oma_demo.pace(today, picks=sum(p['credits'] for p in picks)),
     }
     set_setting('reg_advice', result)
     return result

@@ -284,6 +284,15 @@ def code_lead(cards):
             if c.get('focus') == 'signups' and d['signups']:
                 parts = [f"{x['course']} ({x['status'].lower()}{', until ' + x['signup_until'] if x['signup_until'] else ''})" for x in d['signups']]
                 return f"Signups in the mock (a made-up student): {'; '.join(parts)}. The real ones come from OMA once Metropolia allows it."
+            if c.get('focus') == 'pace' and d.get('pace'):
+                p = d['pace']
+                parts = f"{p['running']} running now" + (f", {p['passed']} passed" if p['passed'] else '') \
+                    + (f", {p['enrolled']} enrolled for spring" if p['enrolled'] else '') \
+                    + (f", {p['picks']} from the advisor's picks" if p['picks'] else '')
+                state = 'On track' if p['on_track'] else f"{p['short']} credits short"
+                tip = '' if p['on_track'] or p['picks'] else " Ask the advisor which courses to sign up for to close it."
+                return (f"{state}: {p['total']} of {p['target']} credits in {p['year']} ({parts}); last year {p['last_year']}.{tip} "
+                        f"On the OMA mock until Metropolia allows reading OMA.")
             if c.get('focus') == 'now':
                 return (f"Running now in the mock (a made-up student): {', '.join(d['running_now'])}. "
                         f"The real record is read once Metropolia allows it.")
@@ -296,7 +305,10 @@ def code_lead(cards):
                         + '. On the OMA mock until Metropolia allows reading OMA.')
             names = ', '.join(p['name'] for p in d['picks'])
             first = min((p['closes'] for p in d['picks']), default='')
-            return (f"Sign up for {names} ({d['total']} of {d['room']} cr){', the first signup closes ' + first if first else ''}. "
+            p = d.get('pace')
+            year = (f" That makes {p['total']} of {p['target']} credits in {p['year']}"
+                    f"{': on track' if p['on_track'] else ', ' + str(p['short']) + ' short'}." if p and p['picks'] else '')
+            return (f"Sign up for {names} ({d['total']} of {d['room']} cr){', the first signup closes ' + first if first else ''}.{year} "
                     f"On the OMA mock until Metropolia allows reading OMA; you register in OMA yourself.")
         if c['title'] == 'Reminders and steps':
             return f"{n} {'reminder or step' if n == 1 else 'reminders and steps'}." if n else 'Nothing for that day.'

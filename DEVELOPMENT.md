@@ -24,7 +24,9 @@ I was already working on a larger personal project with a study and planning par
 9. **The registration advisor:** after looking through Metropolia's pages and my own OMA, the clearest place for AI to do the
    core work: choosing next semester's courses before the signup closes. The study plan lists courses, but not all are offered,
    and the choice is left to the student. The code checks every course against the rules OMA checks; the model chooses and
-   explains; the code checks the choice. On the OMA mock until Metropolia allows reading OMA.
+   explains; the code checks the choice. Above the picks, the academic year against 55 credits (passed, running, enrolled,
+   then with the picks): the pace that keeps a degree on time, and long an indicator in Finnish UAS funding. On the OMA mock
+   until Metropolia allows reading OMA.
 
 ## Decisions and why
 
@@ -118,9 +120,10 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 - **HyDE:** the model writes a short imagined guide passage for the question, and that passage is searched by meaning. It closed part of the gap between a student's words and the guide's words.
 - **On the demo pages** (the same 28 questions, rewritten to point at the 22 demo pages): keyword 27, semantic 28, hybrid 28, + HyDE 28. A small, clean set is much easier than the real site, so these numbers say the pipeline works, not that it is better.
-- **The assistant:** a test set of 34 questions (`flask --app demo ai-eval`) runs through the whole assistant: your data,
+- **The assistant:** a test set of 35 questions (`flask --app demo ai-eval`) runs through the whole assistant: your data,
   actions, school services, and questions the sources do not cover. The first runs found seven faults (see above); after
-  the fixes, 24 of 24; with tools for every page of the app and 8 more questions, 32 of 32; with the advisor's questions, 34 of 34, with a median of about 3 s an answer. A single run can still miss one or two
+  the fixes, 24 of 24; with tools for every page of the app and 8 more questions, 32 of 32; with the advisor's questions, 34 of 34; with the 55-credit question, 35, and in the latest runs every answer the model gave
+  was right (one miss was the test's own wording check, since fixed; two were Ollama server errors), median under 3 s. A single run can still miss one or two
   (a reminder worded differently, a refusal phrased in a new way): the local model does not answer the same way every time.
   One miss was a real fault: the demo answered from Metropolia's own pages left in its store; the search now never uses them
   without the owner's login.
@@ -133,7 +136,7 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 ## Testing
 
-- 109 automated tests (pytest) cover:
+- 112 automated tests (pytest) cover:
   - parsing the calendars, the Moodle sync and the duplicate checks;
   - the date checks on AI plans (with a fake model);
   - the roadmap assembly;

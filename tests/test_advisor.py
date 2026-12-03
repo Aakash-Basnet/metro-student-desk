@@ -79,3 +79,34 @@ def test_found_in_the_full_check(app):
     assert oma_demo.window_end(date(2027, 1, 10)) == date(2027, 1, 23)       # outside: counted from today
     c = advisor.check(date(2026, 12, 3))
     assert {p['closes'] for p in c['possible'] if p['name'] != 'Cloud Services'} == {date(2026, 12, 15)}
+
+
+def test_the_pace_counts_this_academic_year_against_55(app):
+    from datetime import date
+    from metro import oma_demo
+    p = oma_demo.pace(date(2026, 12, 3))
+    # the made-up student: nothing passed yet this year, 25 running, 10 enrolled for spring; last year only 18
+    assert (p['year'], p['passed'], p['running'], p['enrolled'], p['planned']) == ('2026–27', 0, 25, 10, 35)
+    assert p['short'] == 20 and not p['on_track'] and p['last_year'] == 18
+    assert oma_demo.pace(date(2026, 12, 3), picks=20)['on_track']                 # the advisor's picks close it
+    assert oma_demo.pace(date(2027, 3, 1), picks=20)['picks'] == 0                # in spring, next semester is next year
+
+
+def test_the_advice_says_where_the_year_lands(app, monkeypatch):
+    from datetime import date
+    from metro.ai import advisor, blocks
+    monkeypatch.setattr(advisor.clock, 'today', lambda: date(2026, 12, 3))
+    a = advisor.advise(use_ai=False, today=date(2026, 12, 3))
+    assert a['pace']['picks'] == a['total'] and a['pace']['total'] == 35 + a['total']
+    lead = blocks.code_lead([blocks.build('registration_advice', {}, a)])
+    assert f"{35 + a['total']} of 55 credits in 2026–27" in lead
+
+
+def test_on_track_is_answered_by_the_code(app, monkeypatch):
+    from datetime import date
+    from metro.ai import blocks, bot
+    monkeypatch.setattr(bot.clock, 'today', lambda: date(2026, 12, 3))
+    name, args = bot._data_first('Am I on track for 55 credits this year?')
+    assert (name, args) == ('oma_record', {'focus': 'pace'})
+    lead = blocks.code_lead([blocks.build(name, args, bot.run_tool(name, args))])
+    assert lead.startswith('20 credits short: 35 of 55 credits in 2026–27') and 'Ask the advisor' in lead

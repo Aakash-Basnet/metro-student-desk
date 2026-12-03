@@ -396,6 +396,8 @@ def register(app):
 
                 def show(r):
                     click.echo(f"  {'ok  ' if r['ok'] else 'FAIL'} {r['seconds']:5.1f} s  {r['q']}" + (f"  ({r['why']})" if r['why'] else ''))
+                    if not r['ok']:
+                        click.echo(f"         answer: {r['answer'][:200]!r}")     # what to look at
                 res = evaluate_bot.run(progress=show)
             click.echo('')
             for kind, k in res['kinds'].items():

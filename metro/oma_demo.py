@@ -130,7 +130,30 @@ def view(today=None):
         'terms': terms, 'modules': modules,
         'left': TARGET - done_cr, 'hours_now': sum(c['hours'] for c in running),
         'closing': min((c for c in nxt if c['offer']['closes_in'] is not None), key=lambda c: c['offer']['closes_in'], default=None),
+        'pace': pace(today),
     }
+
+
+YEAR_PACE = 55   # credits an academic year: the "on track" line (a long-used indicator in Finnish UAS funding); 60 = 240 cr in 4 years
+
+
+def pace(today=None, picks=0):
+    """This academic year (1 Aug to 31 Jul) against 55 credits: passed this year, running now, already enrolled for the
+    spring (the same academic year), and the advisor's picks when they fall in this year. Last year's credits beside it."""
+    from datetime import date
+    today = today or clock.today()
+    y0 = today.year if today.month >= 8 else today.year - 1
+    start, prev = date(y0, 8, 1), date(y0 - 1, 8, 1)
+    passed = sum(c[2] for c in PASSED if clock.as_date(c[7]) >= start)
+    last = sum(c[2] for c in PASSED if prev <= clock.as_date(c[7]) < start)
+    running = sum(c[2] for c in RUNNING)
+    spring = today.month >= 8                                  # autumn now: next semester is this year's spring
+    enrolled = sum(o[2] for o in OFFERINGS if o[0] in ALREADY) if spring else 0
+    planned = passed + running + enrolled
+    total = planned + (picks if spring else 0)
+    return {'year': f'{y0}–{str(y0 + 1)[2:]}', 'target': YEAR_PACE, 'passed': passed, 'running': running, 'enrolled': enrolled,
+            'planned': planned, 'picks': picks if spring else 0, 'total': total, 'short': max(0, YEAR_PACE - total),
+            'on_track': total >= YEAR_PACE, 'last_year': last, 'last_label': f'{y0 - 1}–{str(y0)[2:]}'}
 
 
 def _whole(courses):

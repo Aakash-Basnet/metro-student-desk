@@ -60,7 +60,7 @@ TOOLS = [
     {'type': 'function', 'function': {
         'name': 'oma_record', 'description': 'The OMA study record page: a MOCK with a made-up student until Metropolia allows '
                                              'reading OMA (passed courses and grades, running, signups, what is left).',
-        'parameters': {'type': 'object', 'properties': {'focus': {'type': 'string', 'description': '"signups", "now" or "grades", optional'}}}}},
+        'parameters': {'type': 'object', 'properties': {'focus': {'type': 'string', 'description': '"signups", "now", "grades" or "pace" (on track for 55 credits this year), optional'}}}}},
     {'type': 'function', 'function': {
         'name': 'registration_advice', 'description': 'Which courses to sign up for next semester: the registration advisor (each '
                                                       'course checked against the rules, chosen with a reason). On the OMA mock.',
@@ -350,7 +350,8 @@ def run_tool(name, args, sources=None):
                 'running_now': [c['name'] for c in r['now']['courses']],
                 'signups': [{'course': c['name'], 'status': c['label'], 'signup_until': c['offer']['signup_to']}
                             for c in r['next']['waiting']],
-                'passed_by_semester': [{'semester': t['label'], 'credits': t['credits'], 'grade': t['grade']} for t in r['terms']]}
+                'passed_by_semester': [{'semester': t['label'], 'credits': t['credits'], 'grade': t['grade']} for t in r['terms']],
+                'pace': (advisor_pace() or r['pace'])}
     if name == 'registration_advice':
         from . import advisor
         return advisor.latest() or advisor.advise(use_ai=llm.ready())
@@ -600,6 +601,13 @@ def complete_follow_up(text, previous):
     return f'{previous.rstrip("?. ")}: {text}'
 
 
+def advisor_pace():
+    """The pace with today's advice in it, if the advisor was asked today."""
+    from . import advisor
+    a = advisor.latest()
+    return a.get('pace') if a else None
+
+
 def _data_first(text):
     """A question that clearly asks for the student's own data: the code runs that tool first, so the model cannot answer it
     from the guide pages instead (measured: "When is my next exam?" went to the knowledge search)."""
@@ -626,6 +634,9 @@ def _data_first(text):
     if re.search(r'\bsign ?ups?\b', low) and re.search(r'\b(course|courses|open|close|closes|closing|deadline|oma)\b', low) \
             and not re.search(r'\b(exchange|erasmus|union|event)\b', low):
         return 'oma_record', {'focus': 'signups'}
+    if re.search(r'\b(on track|on pace|55 credits|behind (on|in|with) (my )?(credits|degree|studies)|graduate on time|enough credits|credits? this (academic )?year)\b', low) \
+            and not re.search(r'\b(roadmap|assignment|deadline)\b', low):
+        return 'oma_record', {'focus': 'pace'}
     if re.search(r'\boma\b', low) and re.search(r'\b(now|taking|running|current)\b', low):
         return 'oma_record', {'focus': 'now'}
     if re.search(r'\blast week of\b', low) and _course_in(text):

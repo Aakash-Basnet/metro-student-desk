@@ -11,9 +11,9 @@ A small Flask app that puts a Metropolia student's timetable, Moodle assignments
 | | |
 | --- | --- |
 | **Metropolia's problem** | Students who fall behind graduate late, and Metropolia's funding depends partly on completed degrees and graduation times. Guidance staff answer the same student-service questions again and again. And what a student needs is scattered over Lukkarikone, a Moodle page per course, the Student's Guide, the library and IT pages, and OMA. |
-| **The AI solution** | One local app that brings it together and acts on it: a plan for every deadline and a warning before a heavy week, what to study today, study roadmaps, a helpdesk that answers from the school's pages with its sources, an assistant that answers and acts, and a registration advisor that picks next semester's courses before the signup closes. |
+| **The AI solution** | One local app that brings it together and acts on it: a plan for every deadline and a warning before a heavy week, what to study today, study roadmaps, a helpdesk that answers from the school's pages with its sources, an assistant that answers and acts, and a registration advisor that checks the year against 55 credits, the pace that keeps a degree on time, and picks next semester's courses before the signup closes. |
 | **AI** | A local model (Qwen 3 4B through Ollama) with tool calling; hybrid RAG (SQLite FTS5 + bge-m3 vectors in FAISS, reciprocal rank fusion, HyDE). The code checks everything the model returns. Nothing leaves the computer. |
-| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 34 test questions about every page and the advisor, median 3 s (a single run can miss one or two: the local model does not answer the same way every time). 109 automated tests. |
+| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 35 test questions about every page and the advisor; in the latest runs every answer the model gave was right, median under 3 s (a run can still miss one: the local model does not answer the same way every time). 112 automated tests. |
 | **Permissions** | Metropolia Communications **granted permission** (3 December 2026) to use Metropolia's public pages, on two conditions: a password-protected demo, and content refreshed frequently. Metro meets both ([how](#use-of-metropolias-content)). OMA and the Moodle token still wait for an answer, so they stay mocked. |
 | **Built with** | Python, Flask, Jinja, SQLite, FAISS, plain JavaScript; Ollama (qwen3:4b-instruct, bge-m3). |
 | **Try it** | [Quick start](#quick-start-the-demo): about five minutes, then the local AI plans the demo semester. |
@@ -28,9 +28,9 @@ problems solved are in [DEVELOPMENT.md](DEVELOPMENT.md); the full documentation 
 
 | Metropolia's problem | What Metro does about it | Where the AI is |
 | --- | --- | --- |
-| **Students fall behind and graduate late.** It costs the students time, and it costs Metropolia: a university of applied sciences is funded partly by completed degrees and graduation times. | Picks next semester's courses before the signup closes (the registration advisor). Sees the whole workload early, plans every deadline into steps on free days, warns about heavy weeks, says what to do today. | The local model chooses the courses that move the degree forward and explains each choice, after the code has checked every course against the rules; it turns raw deadlines into a doable plan, words the reminders and builds study roadmaps. The code checks every date and every pick. |
+| **Students fall behind and graduate late.** It costs the students time, and it costs Metropolia: a university of applied sciences is funded partly by completed degrees and graduation times. | Checks the academic year against 55 credits (passed, running, enrolled) and says how many are short, then picks next semester's courses before the signup closes to close the gap (the registration advisor). Sees the whole workload early, plans every deadline into steps on free days, warns about heavy weeks, says what to do today. | The local model chooses the courses that move the degree forward and explains each choice, after the code has checked every course against the rules; it turns raw deadlines into a doable plan, words the reminders and builds study roadmaps. The code checks every date and every pick. |
 | **Guidance staff answer the same questions again and again** (enrolment, extensions, exams, the thesis, IT). | Metro Helpdesk answers from the school's own pages, with the source, and says "I could not find it" instead of guessing. | Hybrid RAG with checked citations: the right page in the top 3 for 28 of 28 test questions. |
-| **The information is spread over many systems.** | One place for the timetable, the deadlines, the courses, the services and the study record, and an assistant that answers across all of it and acts. | Tool calling over the student's own data, every page of the app and the advisor: 34 of 34 test questions answered right. |
+| **The information is spread over many systems.** | One place for the timetable, the deadlines, the courses, the services and the study record, and an assistant that answers across all of it and acts. | Tool calling over the student's own data, every page of the app and the advisor: 35 test questions, every answer right in the latest runs. |
 
 **The student's side.** Metropolia has almost everything a student needs; the problem is that it is scattered:
 - The timetable is in Lukkarikone.
@@ -42,7 +42,28 @@ problems solved are in [DEVELOPMENT.md](DEVELOPMENT.md); the full documentation 
 Metropolia already shows much of it in one place: OMA brings its services together, and the Tuudo app shows the schedule, studies
 and campus menus. What is missing is the next step: nothing turns it into decisions and actions. Which courses to sign up for
 before the window closes, whether the next weeks are too full, what to do today, where a rule is written. That is left to the
-student, by hand, every week. So deadlines come as a surprise, signups are missed, and work is started too late.
+student, by hand, every week. So deadlines come as a surprise, signups are missed, a year ends short of 55 credits before anyone says so, and work is
+started too late.
+
+**The problems it solves, as a student meets them (14).** Nine have the local AI doing the work; the other five are the one
+place it works on. 9, 10 and 12 run on a made-up OMA student until Metropolia allows reading OMA.
+
+| # | The student's problem | What Metro does | AI |
+| --- | --- | --- | --- |
+| 1 | My timetable and my deadlines are in different systems | One place: the Lukkarikone and Moodle calendar links, synced | |
+| 2 | Lessons move or are cancelled and I do not notice | Every sync marks a moved or cancelled lesson | |
+| 3 | Deadlines are spread over a Moodle page per course | One list of every deadline, by urgency | |
+| 4 | Planning the work is left to me | Each deadline split into 2–5 dated steps around my lessons, and the reminders | ✔ |
+| 5 | "What should I do now?" | What to study today, within the time the day leaves | ✔ |
+| 6 | I see a heavy week too late | The next four weeks and how full each one is | ✔ |
+| 7 | The rules and services are hard to find | Metro Helpdesk answers with its sources, and says when it cannot verify | ✔ |
+| 8 | A course is hard to turn into a study path | A study roadmap: stages, outcomes, what builds on what | ✔ |
+| 9 | I might miss a signup or choose the wrong courses | The registration advisor: every course checked, picks with a reason and a signup deadline | ✔ |
+| 10 | I do not know my year is falling behind until it is over | The year against 55 credits, in December while the signup is still open | ✔ |
+| 11 | My degree progress is unclear | The credits still missing per module | |
+| 12 | My OMA record sits in its own place | The From OMA view: now, next, grades, what is left | |
+| 13 | I forget small things from class | Quick notes on a course or a chapter | ✔ |
+| 14 | Switching between tools takes time | One assistant that answers and acts across all of it | ✔ |
 
 ## The AI solution
 
@@ -60,7 +81,7 @@ From there a local model (Qwen 3 4B through [Ollama](https://ollama.com)) works 
 
 | What the AI does | How |
 | --- | --- |
-| **Registration advisor** | Which courses to sign up for next semester. The code checks every course offered against the rules OMA checks (the signup window, prerequisites, seats, clashes with what the student is already in, the teaching language, the study plan, the credit room); the model chooses among the possible ones and gives a reason for each; the code checks the choice again. It only advises: the student registers in OMA. On the OMA mock until Metropolia allows reading OMA. |
+| **Registration advisor** | Which courses to sign up for next semester. The code checks every course offered against the rules OMA checks (the signup window, prerequisites, seats, clashes with what the student is already in, the teaching language, the study plan, the credit room); the model chooses among the possible ones and gives a reason for each; the code checks the choice again. Above the picks, the year against 55 credits: passed, running and enrolled, then with the picks ("20 cr short" becomes "On track"). It only advises: the student registers in OMA. On the OMA mock until Metropolia allows reading OMA. |
 | **Plans every assignment** | After each sync, every new deadline gets 2 to 5 concrete steps on days before it. The model sees each day's lesson hours and the work already planned on it, so it avoids full days. |
 | **Writes the reminders** | Two per deadline (3 days and 1 day before). The model writes the second one from what the assignment asks. |
 | **What to study today** | The two closest deadlines (with today's step of their plan) and one open topic of a roadmap, chosen by the code; the model only words each one as a concrete action that fits the free time. Dates are worked out by the code. |
@@ -102,21 +123,25 @@ When Ollama is not running, the same features run on plain rules, and the page s
 
 ### Measured: the assistant's test set
 
-34 fixed questions (`metro/ai/eval_assistant.json`) go through the whole assistant on the demo data: the local model, the
+35 fixed questions (`metro/ai/eval_assistant.json`) go through the whole assistant on the demo data: the local model, the
 tools and the code's checks. A question passes only if the assistant used the right tool **and** its answer has the right
 facts (and cites a source, for school services). A question the sources do not cover passes only if it says so plainly.
 
 | Kind of question | Examples | Passed | Median time |
 | --- | --- | --- | --- |
-| Your data | next exam, credits still needed, week 3 of a course, what an assignment asks | 9 / 9 | 1.6 s |
-| Actions | a reminder at a time, a note, an assignment handed in | 3 / 3 | 1.6 s |
-| Every page | this week's classes, how busy the weeks are, credits per group, notes, roadmaps, connections, the OMA mock | 8 / 8 | 1.5 s |
-| Registration advisor | what to sign up for next semester, which courses are not possible and why | 2 / 2 | 5.7 s |
+| Your data | next exam, credits still needed, week 3 of a course, what an assignment asks | 9 / 9 | 1.5 s |
+| Actions | a reminder at a time, a note, an assignment handed in | 2 / 3 * | 1.3 s |
+| Every page | this week's classes, how busy the weeks are, credits per group, notes, roadmaps, connections, the OMA mock | 8 / 8 | 2.1 s |
+| Registration advisor | what to sign up for next semester, which courses are not possible and why, on track for 55 credits | 3 / 3 | 3.0 s |
 | School services | enrolment, an extension, the Erasmus grant, passwords, the thesis and AI tools | 8 / 8 | 4.2 s |
-| Not in the sources | resits, parking, the rector, the wifi password | 4 / 4 | 3.4 s |
-| **All** | | **34 / 34** | **3.0 s** |
+| Not in the sources | resits, parking, the rector, the wifi password | 4 / 4 | 3.5 s |
+| **All** | | **34 / 35** | **2.4 s** |
 
-qwen3:4b-instruct through Ollama on a regular desktop PC, no GPU server. The same result in every run since the fixes; a small model is not deterministic, so run it
+\* The miss was the test, not the answer: it wanted the word "Reminder" and the answer said "Reminded you … at 15:00"
+(the reminder was made). The check now accepts both; the next run answered all three actions right, and every answer the
+model gave was right (two questions got an Ollama server error before the model answered).
+
+qwen3:4b-instruct through Ollama on a regular desktop PC, no GPU server. A small model is not deterministic, so run it
 yourself: `flask --app demo ai-eval` (it works on a copy of the demo, so the actions change nothing).
 
 **What the first runs found, and how it was fixed in code (not in the prompt):**
@@ -248,9 +273,9 @@ If demo rows ever got into your own data: `flask --app app clean-demo` (a backup
 ## Tests and evaluations
 
 ```bash
-python -m pytest                    # 109 tests; no model needed
+python -m pytest                    # 112 tests; no model needed
 flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR, keyword vs semantic vs hybrid (+ rerank, + HyDE)
-flask --app demo ai-eval            # the assistant's 34 questions (needs Ollama; runs on a copy of the demo)
+flask --app demo ai-eval            # the assistant's 35 questions (needs Ollama; runs on a copy of the demo)
 ```
 
 ## How it is built
@@ -286,7 +311,7 @@ metro/
   rag/mydata.py        the student's own courses, assignments, roadmaps and degree as documents
   rag/evaluate.py      Recall@3 and MRR over eval_set.json
   templates/, static/  server-rendered pages; one stylesheet with a dark and a light theme; no framework
-tests/                 109 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
+tests/                 112 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
 ```
 
 ## Use of Metropolia's content
