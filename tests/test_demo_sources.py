@@ -79,3 +79,12 @@ def test_behind_the_login_no_demo_page_is_used(app, monkeypatch):
     monkeypatch.setattr(sources, 'in_use', lambda: True)                                          # logged in, pages on
     urls, _ = search.ranked_documents('How do I apply for a student exchange?', 'keyword', k=3)
     assert not any('/helpdesk/demo/' in u for u in urls)
+
+
+def test_a_reading_cut_off_by_a_restart_is_not_shown_as_running(app, monkeypatch):
+    from metro.db import set_setting
+    set_setting('kb_progress', {'running': True, 'step': 'Reading Library guides', 'done': 5, 'total': 23})
+    p = ingest.progress_state()                                       # no reading runs in this app: it was cut off
+    assert p['running'] is False and p['step'].startswith('Interrupted')
+    monkeypatch.setattr(sources, 'real_on', lambda: True)
+    assert set(ingest.due_sources()) == set(ingest.AUTO_EVERY)        # never finished, so due: it resumes by itself

@@ -217,7 +217,8 @@ def due_sources():
     due = []
     for key, every in AUTO_EVERY.items():
         last = (checked.get(key) or {}).get('at')
-        if key in have and (not last or clock.parse(last) <= clock.now() - every):
+        # with Metropolia's pages on, a source never finished (a read cut off by a restart) is due too, so it resumes alone
+        if (key in have or real_on()) and (not last or clock.parse(last) <= clock.now() - every):
             due.append(key)
     return due
 
@@ -239,9 +240,15 @@ def auto_check():
     if not keys or not _running.acquire(blocking=False):
         return None
     try:
-        tally = crawl(keys)
-        index.embed_missing()
+        def crawled(name, done, total, url):          # the page shows this reading too
+            set_setting('kb_progress', {'running': True, 'step': f'Reading {name}', 'done': done, 'total': total, 'url': url})
+        tally = crawl(keys, progress=crawled)
+        n = index.embed_missing()
+        set_setting('kb_progress', {'running': False, 'step': 'Done', 'result': tally, 'embedded': n})
         return tally
+    except Exception:
+        set_setting('kb_progress', {'running': False, 'step': 'Failed', 'error': traceback.format_exc(limit=2)[-400:]})
+        raise
     finally:
         _running.release()
 
@@ -252,7 +259,12 @@ _running = threading.Lock()
 
 
 def progress_state():
-    return setting('kb_progress') or {'running': False}
+    """The reading's state. A "running" saved by an app that has since stopped is not running: it says interrupted (the
+    background check picks the unread pages up by itself)."""
+    p = setting('kb_progress') or {'running': False}
+    if p.get('running') and not _running.locked():
+        return {**p, 'running': False, 'step': 'Interrupted: the app was restarted. The rest is read in the background.'}
+    return p
 
 
 def start(app, keys=None, max_pages=None, full=False):
