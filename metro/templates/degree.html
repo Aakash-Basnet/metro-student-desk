@@ -61,7 +61,7 @@
       <tr>
         <td><input form="{{ f }}" name="name" value="{{ c.name }}" aria-label="Name"></td>
         <td><a class="code" href="{{ url_for('main.course', code=c.code) }}">{{ c.code }}</a></td>
-        <td><input form="{{ f }}" name="grp" value="{{ c.grp }}" style="width:120px" aria-label="Group"></td>
+        <td class="muted">{{ c.grp or '–' }}<input form="{{ f }}" type="hidden" name="grp" value="{{ c.grp }}"></td>
         <td class="num"><input form="{{ f }}" name="credits" value="{{ c.credits if c.credits is not none else '' }}" style="width:74px" aria-label="Credits"></td>
         <td><select form="{{ f }}" name="status" aria-label="Status">{% for s in ['running', 'passed', 'planned'] %}<option {{ 'selected' if c.status == s }}>{{ s }}</option>{% endfor %}</select></td>
         <td><input form="{{ f }}" name="grade" value="{{ c.grade }}" style="width:64px" aria-label="Grade"></td>

@@ -256,7 +256,9 @@ def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
             # it lifts a page both searches missed, but cannot overrule two searches that agree
             order, fused = rrf([r for r in ([c for c, _ in kw], [c for c, _ in vec], ranked) if r])
     picked, per_doc = [], {}
+    from .demo_pages import SOURCES as DEMO_SOURCES
     from .sources import BY_KEY, in_use
+    DEMO_KEYS = {x['key'] for x in DEMO_SOURCES}
     real = in_use()                     # Metropolia's condition: its pages only behind the owner's login, never in the demo
     stale_before = clock.iso(clock.now() - STALE_AFTER)
     for cid in order:
@@ -265,6 +267,8 @@ def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
             continue
         if c['source'] in BY_KEY and (not real or (c.get('fetched_at') or '') < stale_before):
             continue                    # Metropolia's conditions: logged in, and the content kept up to date
+        if real and c['source'] in DEMO_KEYS:
+            continue                    # behind the login only the real pages: never a made-up demo page in a real answer
         per_doc[c['document_id']] = per_doc.get(c['document_id'], 0) + 1
         c.update(rrf=round(fused[cid], 5), keyword_rank=kw_rank.get(cid), vector_rank=vec_rank.get(cid),
                  cosine=round(cos[cid], 3) if cid in cos else None)

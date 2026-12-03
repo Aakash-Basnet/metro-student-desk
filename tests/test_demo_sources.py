@@ -68,3 +68,14 @@ def test_metropolia_pages_are_never_used_in_the_demo(app, monkeypatch):
     assert not search.search('Where can I park my bicycle?', mode='keyword')['chunks']
     monkeypatch.setattr(sources, 'in_use', lambda: True)
     assert search.search('Where can I park my bicycle?', mode='keyword')['chunks'][0]['source'] == 'student-guide'
+
+
+def test_behind_the_login_no_demo_page_is_used(app, monkeypatch):
+    """Demo pages left in your own database (loaded before Metropolia's pages were on) never answer behind the login:
+    a real answer, or the evaluation, must not come from a made-up page."""
+    monkeypatch.delenv('METRO_REAL_SOURCES', raising=False)
+    demo_pages.load()
+    assert search.ranked_documents('How do I apply for a student exchange?', 'keyword', k=3)[0]   # the demo: found
+    monkeypatch.setattr(sources, 'in_use', lambda: True)                                          # logged in, pages on
+    urls, _ = search.ranked_documents('How do I apply for a student exchange?', 'keyword', k=3)
+    assert not any('/helpdesk/demo/' in u for u in urls)

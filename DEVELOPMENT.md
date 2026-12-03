@@ -85,6 +85,8 @@ Each was found by testing or by using the app, and fixed.
 
 **The demo**
 - It answered from Metropolia's pages left in its store: the search never uses them without the owner's login.
+- The other way round: behind the login, demo pages left in my own database were still searched, so the evaluation
+  scored them (27 of 28 for every method). Behind the login only Metropolia's real pages and my own data are used.
 
 ## What was measured
 
@@ -111,7 +113,7 @@ test's own wording check), median 2.4 s. A small model does not answer the same 
 
 ## Testing
 
-118 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
+119 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
 (with a fake model), the roadmap, the Helpdesk pipeline, the advisor, the assistant's tools, the login and the pages. Every
 page was also checked by hand in both themes, with and without the model.
 

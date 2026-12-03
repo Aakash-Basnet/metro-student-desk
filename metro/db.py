@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS courses (
   name TEXT NOT NULL DEFAULT '',
   moodle_id INTEGER,
   credits REAL,
-  grp TEXT NOT NULL DEFAULT '',       -- a group of the degree (Core, Elective, ...), typed by the student
+  grp TEXT NOT NULL DEFAULT '',       -- a group of the degree (Core, Elective, ...), from the programme file
   status TEXT NOT NULL DEFAULT 'running',   -- running | passed | planned
   grade TEXT NOT NULL DEFAULT '',
   passed_on TEXT NOT NULL DEFAULT '',

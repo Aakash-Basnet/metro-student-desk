@@ -132,6 +132,6 @@ def degree():
     running = sum(r['credits'] or 0 for r in rows if r['status'] == 'running')
     groups = defaultdict(list)
     for r in rows:
-        groups[r['grp'] or 'No group'].append(r)
+        groups[r['grp'] or 'Not in the programme'].append(r)
     return {'passed': passed, 'running': running, 'target': float(setting('target_credits', 240)),
             'groups': dict(groups), 'count': len(rows)}
