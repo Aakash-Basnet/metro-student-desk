@@ -115,8 +115,9 @@ Each was found by testing or by using the app, and fixed.
 Hybrid + HyDE on the other two sets: 30 more questions 29 → 30 (MRR 0.85 → 0.89); 24 untouched questions 21 → 21 (MRR 0.75
 → 0.82). Before and after were measured on the same copy of the pages (read on 3 December). "After" is pages fused once
 each, a page card per page, a larger pool (60 passages a search), keyword search at half a vote and k = 10 in the fusion.
-The misses left are about content: an overview page that is mostly phone numbers, a page of links whose targets are not
-read, and "who can I talk to" for a page that says "someone to listen".
+Every miss left is traced: an overview page that is mostly phone numbers, a page of links to wiki pages not read (the
+crawler stops at 40 wiki pages), OMA's page of ten services, and "who can I talk to" for a page that says "someone to
+listen" (the small embedding model does not link them).
 
 On the 22 demo pages all methods reach 27–28 of 28: a small, clean set shows the pipeline works, not that it is better.
 

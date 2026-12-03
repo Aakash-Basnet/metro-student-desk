@@ -298,7 +298,7 @@ def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
         from ..ai import llm
         hyp = hypothetical(q) if llm.ready() else ''
         if hyp:
-            # the imagined passage searched by meaning is a THIRD vote: it cannot overrule the question's own two searches
+            # the imagined passage searched by meaning is one more vote: it cannot overrule the question's own searches
             try:
                 hv = vector(hyp, k=POOL, source=source)
             except Exception:  # noqa: BLE001
@@ -320,11 +320,9 @@ def search(q, k=5, mode='hybrid', source=None, rerank_on=None, expand=None):
         if llm.ready():
             top = [meta[c] for c in order if c in meta][:RERANK_TOP]
             ranked = [c['id'] for c in rerank(q, top)]
-            # the model's order is a THIRD vote in the fusion (next to keyword and semantic), not the final word:
-            # it lifts a page both searches missed, but cannot overrule two searches that agree
-            pairs = [(r, w) for r, w in (([c for c, _ in kw], WEIGHTS['keyword']), ([c for c, _ in vec], WEIGHTS['vector']),
-                                         (ranked, WEIGHTS['rerank'])) if r]
-            order, fused = fuse([r for r, _ in pairs], meta, [w for _, w in pairs])
+            # the model's order is one more vote in the fusion, next to the other searches, not the final word:
+            # it lifts a page the searches missed, but cannot overrule searches that agree
+            order, fused = fuse(rankings + [ranked], meta, weights + [WEIGHTS['rerank']])
     picked, per_doc = [], {}
     ok = usable()
     for cid in order:

@@ -5,7 +5,7 @@ pages are shown only after logging in. This follows Metropolia Communications' c
 demo must be access-restricted, at a minimum password-protected.
 
 - The password is never stored in plain text and never in the repository: only its salted hash, in owner.json next to the
-  database (instance/, which git ignores). It is set from a terminal: flask --app app set-password
+  database (instance/, which git ignores). It is set in Settings (or from a terminal: flask --app app set-password).
 - Fail-safe: with no password set, nobody can log in, so the real data cannot be opened from the browser by accident.
 - Five wrong attempts lock the login for five minutes. A login lasts twelve hours; Log out ends it at once.
 - owner.json also keeps the crawler's contact address and whether Metropolia's pages are switched on (both local).

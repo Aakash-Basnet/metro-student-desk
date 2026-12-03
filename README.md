@@ -47,7 +47,7 @@ and the school's pages into one place, and the AI works on that.
 <details>
 <summary><b>All 14 problems it solves, as a student meets them</b></summary>
 
-Nine have the AI doing the work (✔); the other five are the one place it works on. 9, 10 and 12 run on a made-up OMA student
+Eight have the AI doing the work (✔); the other six are the one place it works on. 9, 10 and 12 run on a made-up OMA student
 until Metropolia allows reading OMA.
 
 | # | The student's problem | What Metro does | AI |
@@ -57,14 +57,14 @@ until Metropolia allows reading OMA.
 | 3 | Deadlines are spread over a Moodle page per course | One list of every deadline, by urgency | |
 | 4 | Planning the work is left to me | Each deadline split into 2–5 dated steps around my lessons, and the reminders | ✔ |
 | 5 | "What should I do now?" | What to study today, within the time the day leaves | ✔ |
-| 6 | I see a heavy week too late | The next four weeks and how full each one is | ✔ |
+| 6 | I see a heavy week too late | The next four weeks and how full each one is, from the AI plans' time estimates | ✔ |
 | 7 | The rules and services are hard to find | Metro Helpdesk answers with its sources, and says when it cannot verify | ✔ |
 | 8 | A course is hard to turn into a study path | A study roadmap: stages, outcomes, what builds on what | ✔ |
 | 9 | I might miss a signup or choose the wrong courses | The registration advisor: every course checked, picks with a reason and a signup deadline | ✔ |
 | 10 | I do not know my year is falling behind until it is over | The year against 55 credits, in December while the signup is still open | ✔ |
 | 11 | My degree progress is unclear | The credits still missing per module | |
 | 12 | My OMA record sits in its own place | The From OMA view: now, next, grades, what is left | |
-| 13 | I forget small things from class | Quick notes on a course or a chapter | ✔ |
+| 13 | I forget small things from class | Quick notes on a course or a chapter (the assistant and the Helpdesk can read them) | |
 | 14 | Switching between tools takes time | One assistant that answers and acts across all of it | ✔ |
 
 </details>
@@ -114,8 +114,9 @@ settings were chosen.
 | 24 untouched | 21 (MRR 0.75) | 21 (MRR **0.82**) |
 
 The gain came from fusing the searches by page, not by passage, and from a page card (its title and headings) for each
-page. The misses left are about content: a page that is mostly phone numbers, a page of links to pages not read. On the 22
-demo pages: 27–28 of 28. A reranker was measured too and left off.
+page. Every miss left is traced: overview pages (one mostly phone numbers, one a list of links to wiki pages not read) and
+one question the small embedding model does not link to its page. On the 22 demo pages: 27–28 of 28. A reranker was
+measured too and left off.
 
 **What testing caught.** Testing and using the app found 25 faults. Six of them:
 
@@ -196,7 +197,8 @@ If Metropolia offered a sign-in for apps like this (OMA, Moodle, the timetable),
 
 ```bash
 python -m pytest                    # 129 tests; no model needed
-flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR per method (--set more | test: the other sets)
+flask --app demo kb eval            # Helpdesk search on the demo pages: Recall@3 and MRR per method
+flask --app app kb eval --set test  # on Metropolia's pages once read (--set main | more | test: the three question sets)
 flask --app demo ai-eval            # the assistant's 35 questions (needs Ollama; runs on a copy of the demo)
 ```
 
@@ -255,7 +257,7 @@ question ─┬─ keyword search (SQLite FTS5, BM25) ──┐
   first, vectors the second; reciprocal rank fusion merges them by rank, since their scores are not on the same scale.
 - **Page by page:** each search's list counts a page once, at its best passage; otherwise one long page fills the top
   places. A page card (the title and headings in one vector) finds overview pages whose passages are lists.
-- **HyDE:** the model writes a short imagined guide passage for the question, searched by meaning as a third vote.
+- **HyDE:** the model writes a short imagined guide passage for the question, searched by meaning as one more vote.
 - **Grounded answers:** each passage gets an id (S1, S2…); the model cites ids, the code keeps only real ones and makes the
   links. With no strong match, the answer says it could not verify it.
 
@@ -291,7 +293,7 @@ Moodle files are not downloaded. Without a login, Metro shows only the demo.
 
 - **OMA:** with Metropolia's permission, the advisor and the study record would run on the student's real study plan and
   offering.
-- **More of Metropolia's pages** for the Helpdesk: the main website and the Finnish pages.
+- **More of Metropolia's pages** for the Helpdesk: the rest of the IT wiki, the main website and the Finnish pages.
 - **A mobile app:** a phone companion (React Native with Expo, as I built for my own projects): today's classes and deadlines,
   reminders as notifications, a quick note or question. The assistant already answers through a JSON API.
 - **On campus:** lunch at the campus of the next class (Sodexo's open menu feed), and the room code spelled out (MPC5022 is

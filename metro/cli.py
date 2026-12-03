@@ -332,7 +332,9 @@ def register(app):
                   help="main: the 28 questions (also on the page); more: 30 more; test: 24 kept untouched while the search was tuned.")
     def kb_eval(which):
         """Recall@3 and MRR of keyword-only, vector-only and hybrid retrieval on the labelled questions."""
-        from .rag import evaluate
+        from .rag import evaluate, sources
+        if which != 'main' and not sources.in_use():
+            raise click.ClickException("The 'more' and 'test' sets are labelled on Metropolia's pages: use --app app once they are read.")
         r = evaluate.run(evaluate.load(evaluate.SETS[which]) if which != 'main' else None, save=which == 'main')
         click.echo(f"{r['questions']} questions, {r['config']}")
         for mode, m in r['methods'].items():

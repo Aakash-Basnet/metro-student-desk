@@ -78,8 +78,11 @@ def test_metropolia_pages_only_behind_the_login(owned, monkeypatch):
     _login(c)
     c.post('/settings/metropolia', data={'csrf': _csrf(c, '/settings'), 'on': '1', 'contact': ''})
     assert not owner.pages_on()                                                       # no contact: refused
+    started = []
+    monkeypatch.setattr(ingest, 'start', lambda app, *a, **k: started.append(1) or True)   # never the real site in a test
     c.post('/settings/metropolia', data={'csrf': _csrf(c, '/settings'), 'on': '1', 'contact': 'me@metropolia.fi'})
     assert owner.pages_on() and 'contact: me@metropolia.fi' in sources.user_agent()
+    assert started == [1]                                                             # switched on: the first read starts
     assert 'Source pages: Metropolia' in c.get('/knowledge').get_data(as_text=True)   # credited, while logged in
     c.post('/logout', data={'csrf': _csrf(c, '/')})
     assert 'Source pages: Metropolia' not in c.get('/knowledge').get_data(as_text=True)  # logged out: the demo pages

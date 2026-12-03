@@ -73,7 +73,7 @@
           <span><strong>{% if real %}<a href="{{ s.start }}" target="_blank" rel="noopener">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</strong>
             {% set ck = checked.get(s.key) %}
             <span class="sub">{% if st %}{{ st.docs }} pages{% if ck %} · checked {{ ck.at | ago }} · {{ ck.changed }} changed{% else %} · read {{ st.fetched | ago }}{% endif %}{% else %}Not read yet{% endif %}</span>
-            {% if st and next_checks[s.key] %}<span class="sub">Next check {{ next_checks[s.key] | until }}{{ ' (weekly: no sitemap)' if s.key == 'it-services' }}</span>{% endif %}</span>
+            {% if st and next_checks[s.key] %}<span class="sub">Next check {{ next_checks[s.key] | until }}{{ ' (no sitemap: read again daily)' if s.key == 'it-services' }}</span>{% endif %}</span>
           <span class="tag {{ 'ok' if st else '' }}">{{ 'ready' if st else 'empty' }}</span>
         </div>
       {% endfor %}
@@ -118,10 +118,6 @@
               <input type="hidden" name="full" value="1"><button class="small">Read everything again</button></form>
           </div>
           <p class="hint">{% if not embed_ok %}Keyword-only until you run <span class="code">ollama pull {{ embed_model }}</span>. {% endif %}A change check asks each site's sitemap which pages changed since they were read: seconds when nothing did.</p>
-          <form method="post" action="{{ url_for('main.knowledge_auto') }}" class="auto-check">
-            {% if not kb_auto %}<input type="hidden" name="on" value="1">{% endif %}
-            <button class="small ghost" type="submit"><span class="sw {{ 'on' if kb_auto }}"><span></span></span>
-              Check for changes on their own {{ '(daily; the wiki weekly)' if kb_auto else '(off)' }}</button></form>
           {% if progress.step == 'Failed' %}<p class="hint"><span class="tag late">failed</span> {{ progress.error }}</p>{% endif %}
         {% endif %}
       </div>
@@ -156,7 +152,7 @@
         </details>
         {% endif %}
         <p class="hint card-foot">Last run {{ ev.at | when('%d %b %H:%M') }}, on {{ "Metropolia's pages" if real_in_use else 'the demo pages' }}.
-          "+ HyDE" (used in answers) adds an imagined guide passage as a third vote; "+ rerank" (not used: no clear gain) the model's ranking.</p>
+          "+ HyDE" (used in answers) adds an imagined guide passage as one more vote; "+ rerank" (not used: no clear gain) the model's ranking.</p>
       {% else %}
         <p class="muted" style="margin-bottom:12px">28 test questions · right page in the top 3</p>
         <div class="bars cat-info">
@@ -208,7 +204,7 @@
               <div class="fstack">
                 <div class="fbox kw">Keyword search<small>FTS5 MATCH, ranked by BM25</small></div>
                 <div class="fbox vec">Semantic search<small>question → {{ embed_model }} → nearest vectors in FAISS (cosine)</small></div>
-                <div class="fbox vec">HyDE<small>an imagined guide passage → nearest vectors (a third vote)</small></div>
+                <div class="fbox vec">HyDE<small>an imagined guide passage → nearest vectors (one more vote)</small></div>
                 <div class="fbox vec">Page cards<small>title + headings of each page → nearest pages</small></div>
               </div>
               <span class="farrow">→</span>

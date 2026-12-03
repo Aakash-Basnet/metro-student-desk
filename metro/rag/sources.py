@@ -2,8 +2,9 @@
 
 Each source: a start page, the path its pages must stay under, the paths to skip, and how many pages to read at most.
 
-OFF BY DEFAULT: reading these pages waits for Metropolia's permission (asked from its communications). Until then Metro Helpdesk
-uses the demo pages (demo_pages.py). The crawler stays in the code; METRO_REAL_SOURCES=1 turns it on once reading is allowed.
+Used with Metropolia's permission (asked 30 November, granted 3 December 2026) on its two conditions: only behind the owner's
+login, and kept up to date. The owner switches them on in Settings (with the crawler's contact address); the open view and
+the demo use the demo pages (demo_pages.py). METRO_REAL_SOURCES=1 turns them on for tests and scripts.
 """
 import os
 

@@ -323,13 +323,13 @@ def setting_of(key):
     return setting(key)
 
 
-def test_a_site_without_a_sitemap_is_read_weekly(app, monkeypatch):
+def test_a_site_without_a_sitemap_is_read_again_daily(app, monkeypatch):
     from metro.rag import ingest as ing
     calls = _fake_site(monkeypatch, {}, sitemap=False)
     ing.crawl()
     first = len(calls)
     assert first >= 1
-    ing.crawl()                                                 # within the week: not read again
+    ing.crawl()                                                 # within the day: not read again
     assert len(calls) == first
     ing.crawl(full=True)
     assert len(calls) > first
@@ -348,8 +348,7 @@ def test_the_timer_and_the_words_for_time(app, monkeypatch):
     checked['student-guide']['at'] = clock.iso(clock.now() - timedelta(days=2))
     set_setting('kb_checked', checked)
     assert ing.due_sources() == ['student-guide']
-    set_setting('kb_auto', False)
-    assert ing.due_sources() == [] and ing.next_check('student-guide') is None
+    assert ing.next_check('student-guide') <= clock.now()             # due now: the daily check is on, always
     assert filters.ago(clock.iso(clock.now() - timedelta(minutes=5))) == '5 minutes ago'
     assert filters.ago(clock.iso(clock.now() - timedelta(days=1, hours=2))) == 'yesterday'
     assert filters.until(clock.now() + timedelta(hours=20, minutes=5)) == 'in about 20 hours'

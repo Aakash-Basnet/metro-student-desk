@@ -97,7 +97,7 @@ def crawl(keys=None, max_pages=None, progress=None, full=False):
     """Read the sources (all, or the keys given). Returns {key: {'new', 'changed', 'same', 'gone', 'skipped', 'failed'}}.
 
     full=False ("read changes"): a page whose sitemap lastmod is older than our last read is skipped WITHOUT a request, new
-    pages are read, pages gone from the sitemap are removed; a source with no sitemap is read only once a week.
+    pages are read, pages gone from the sitemap are removed; a source with no sitemap is read again once a day.
     full=True ("read everything again"): every page is asked for (with ETag / Last-Modified when we have them)."""
     session = requests.Session()
     agent = user_agent()
@@ -120,9 +120,9 @@ def crawl(keys=None, max_pages=None, progress=None, full=False):
             last = (checked.get(src['key']) or {}).get('full_at')
             if last and clock.parse(last) > clock.now() - timedelta(days=WIKI_EVERY_DAYS):
                 tally['skipped'] = query('SELECT COUNT(*) AS n FROM kb_documents WHERE source = ?', (src['key'],), one=True)['n']
-                checked[src['key']] = {**checked.get(src['key'], {}), 'at': now_iso(), 'changed': 0, 'mode': 'weekly'}
+                checked[src['key']] = {**checked.get(src['key'], {}), 'at': now_iso(), 'changed': 0, 'mode': 'daily'}
                 set_setting('kb_checked', checked)
-                continue                       # read on its weekly rhythm only
+                continue                       # read on its daily rhythm only
         queue = [src['start']] if follow else []
         if not follow:
             stored = {r['url']: r['fetched_at'] for r in query('SELECT url, fetched_at FROM kb_documents WHERE source = ?', (src['key'],))}
@@ -208,10 +208,9 @@ AUTO_EVERY = {'student-guide': timedelta(days=1), 'library': timedelta(days=1), 
 
 
 def due_sources():
-    """The sources whose next check is due: read once before (the first full read is the student's choice), auto on."""
+    """The sources whose next check is due: read once before (the first full read is the student's choice). The daily check
+    cannot be switched off: Metropolia's condition is content kept up to date."""
     from .sources import real_on
-    if not setting('kb_auto', True) and not real_on():
-        return []                      # with Metropolia's pages on, the daily check cannot be switched off (their condition)
     checked = setting('kb_checked') or {}
     have = {r['source'] for r in query("SELECT DISTINCT source FROM kb_documents WHERE source != 'my-data'")}
     due = []
@@ -224,9 +223,9 @@ def due_sources():
 
 
 def next_check(key):
-    """When the timer will look at a source next (None when the timer is off or the source was never read)."""
+    """When the timer will look at a source next (None when the source was never read)."""
     last = ((setting('kb_checked') or {}).get(key) or {}).get('at')
-    if not setting('kb_auto', True) or not last:
+    if not last:
         return None
     return clock.parse(last) + AUTO_EVERY.get(key, timedelta(days=1))
 
@@ -287,6 +286,8 @@ def progress_state():
 def start(app, keys=None, max_pages=None, full=False):
     """Crawl, then embed, in a thread; the page follows it through the kb_progress setting. False when one already runs."""
     from .sources import in_use
+    if app.testing:
+        return False                   # tests never read the real sites: they call crawl() on a fake site
     if not in_use() or not _running.acquire(blocking=False):
         return False
 

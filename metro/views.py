@@ -532,7 +532,7 @@ def knowledge():
         progress=ingest.progress_state(), ev=ev, missed=missed, missed_by=by, ev_progress=evaluate.progress_state(), ev_names=evaluate.NAMES,
         my_examples=_my_examples(), checked=setting('kb_checked') or {},
         note_courses=[c for c in courses.all_courses() if c['status'] != 'passed'],
-        next_checks={s['key']: ingest.next_check(s['key']) for s in shown}, kb_auto=setting('kb_auto', True), embed_ok=embeddings.available(), embed_model=embeddings.model(), real_in_use=sources.in_use(),
+        next_checks={s['key']: ingest.next_check(s['key']) for s in shown}, embed_ok=embeddings.available(), embed_model=embeddings.model(), real_in_use=sources.in_use(),
         vector_engine=search.engine(), chunk_words=chunking.TARGET_WORDS, overlap_words=chunking.OVERLAP_WORDS, rrf_k=search.RRF_K,
         logs={s['key']: last_sync(f"kb-{s['key']}") for s in shown},
         categories=query('SELECT source, category, COUNT(*) AS n FROM kb_documents GROUP BY source, category ORDER BY source, n DESC'),
@@ -577,15 +577,6 @@ def knowledge_crawl():
     else:
         flash('The sources are being read already.')
     return redirect(url_for('main.knowledge'))
-
-
-@bp.post('/knowledge/auto')
-def knowledge_auto():
-    on = bool(request.form.get('on'))
-    set_setting('kb_auto', on)
-    flash('The sources are checked for changes on their own: daily (the wiki weekly).' if on else
-          'The sources are read only when you ask.')
-    return redirect(url_for('main.knowledge') + '#sources')
 
 
 @bp.get('/knowledge/progress')
@@ -892,7 +883,9 @@ def settings_metropolia():
         flash("Give the crawler a contact address: it is sent with every request, as promised to Metropolia.")
         return redirect(url_for('main.settings') + '#data')
     owner.set_pages(on, contact or None, granted='2026-12-03' if on else None)
-    flash("Metropolia's pages: on. Open Metro Helpdesk and press Read everything." if on else "Metropolia's pages: off.")
+    flash("Metropolia's pages: on." if on else "Metropolia's pages: off.")
+    if on:
+        _first_read_of_metropolia()          # never read: the first read starts now, in the background
     return redirect(url_for('main.settings') + '#data')
 
 
@@ -909,7 +902,7 @@ def demo_toggle():
         if not query('SELECT 1 FROM assignments LIMIT 1'):
             from .cli import quick_demo
             quick_demo()
-            flash('Demo data filled (planned by rules). For AI-made plans and a roadmap: flask --app app seed --reset')
+            flash('Demo data filled (planned by rules). For AI-made plans and a roadmap: flask --app demo seed --reset')
     return redirect(request.form.get('next') or url_for('main.today'))
 
 
