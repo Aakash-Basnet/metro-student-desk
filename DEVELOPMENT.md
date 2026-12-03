@@ -6,7 +6,7 @@ How Metro Study Desk was built, what was decided along the way, and what went wr
 
 From a student's perspective, Metropolia has almost everything a student needs; the problem is that it is scattered. The timetable is in Lukkarikone, the deadlines are on a separate Moodle page per course, and the rules and services are in the Student's Guide, the library guides and the IT wiki. Nothing puts these together.
 
-I was already working on a larger personal project with a study and planning part. For this assignment I rebuilt only the university part, as a new, standalone and general system: the information, and tasks an AI performs with it. The rest of that project is left out on purpose.
+I was already working on a larger personal project with a study and planning part. For this assignment I rebuilt only the university part, as a new, standalone and general system: the information, and tasks an AI performs with it. The rest of that project is left out on purpose. I plan to propose a thesis based on that larger project.
 
 ## The order it was built in
 
@@ -25,7 +25,7 @@ I was already working on a larger personal project with a study and planning par
    core work: choosing next semester's courses before the signup closes. The study plan lists courses, but not all are offered,
    and the choice is left to the student. The code checks every course against the rules OMA checks; the model chooses and
    explains; the code checks the choice. Above the picks, the academic year against 55 credits (passed, running, enrolled,
-   then with the picks): the pace that keeps a degree on time, and long an indicator in Finnish UAS funding. On the OMA mock
+   then with the picks): the pace that keeps a degree on time. On the OMA mock
    until Metropolia allows reading OMA.
 
 ## Decisions and why
@@ -104,6 +104,9 @@ I was already working on a larger personal project with a study and planning par
   an invented exam, for which a reminder was then set. Fixed in code: dates are taken out of reminders, names the assignment
   does not give are taken out of steps, follow-ups are completed from the earlier question, and an answer about data with dates
   but no tool behind it is replaced.
+- **The demo answered from Metropolia's own pages** (2026-12-03): pages read during development were still in the demo's
+  store, and the search only left out pages older than a week. The search now never uses Metropolia's pages without the
+  owner's login, whatever is stored; a test checks it.
 - **A keyword match on one common word counted as an answer:** "How do I apply for a resit?" matched pages about *applying*.
   A keyword-only match is now not enough when half or more of the question's words appear nowhere in the sources.
 
@@ -149,5 +152,5 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 - OMA, depending on Metropolia's answer. The Degree page's From OMA tab already shows, with made-up data, what it would give (first a page of its own, then
   merged into Degree: two pages for one study record felt redundant).
-- Metropolia's own pages for the Helpdesk once allowed (the Student's Guide, library, IT wiki; later the main website, Finnish pages, earlier theses), and the Moodle token.
+- More of Metropolia's pages for the Helpdesk (allowed 2026-12-03 for a password-protected demo): the main website, Finnish pages, earlier theses. The Moodle token waits for Metropolia's answer.
 - Feedback from other students.

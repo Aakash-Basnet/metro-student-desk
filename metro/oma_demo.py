@@ -134,7 +134,7 @@ def view(today=None):
     }
 
 
-YEAR_PACE = 55   # credits an academic year: the "on track" line (a long-used indicator in Finnish UAS funding); 60 = 240 cr in 4 years
+YEAR_PACE = 55   # credits an academic year: the "on track" line that keeps a degree near its target time; 60 = 240 cr in 4 years
 
 
 def pace(today=None, picks=0):

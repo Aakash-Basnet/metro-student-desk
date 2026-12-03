@@ -98,8 +98,8 @@
       {% endfor %}
       {% else %}
         <div class="src-row"><span><strong class="muted">Metropolia's own pages</strong>
-          <span class="sub">Off until Metropolia allows reading them (permission requested). The demo pages stand in.</span></span>
-          <span class="tag">waiting</span></div>
+          <span class="sub">Used only behind the owner's login, as Metropolia asked{% if logged_in %}: switch them on in Settings{% endif %}. Here the demo pages stand in.</span></span>
+          <span class="tag">{{ 'off' if logged_in else 'after login' }}</span></div>
       {% endif %}
 
       {% if not real %}
