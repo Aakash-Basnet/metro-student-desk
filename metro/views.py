@@ -13,6 +13,16 @@ from .db import demo_on, execute, last_sync, now_iso, query, set_demo, set_setti
 bp = Blueprint('main', __name__)
 
 
+@bp.before_app_request
+def _demo_filled():
+    """With the owner's login, the demo is the open view: a fresh install fills it once (by rules; `seed` makes the AI version)."""
+    if current_app.config.get('OWNER_LOGIN') and demo_on() and not current_app.config.get('_demo_checked'):
+        current_app.config['_demo_checked'] = True
+        if not query('SELECT 1 FROM assignments LIMIT 1'):
+            from .cli import quick_demo
+            quick_demo()
+
+
 @bp.app_context_processor
 def common():
     late = query("SELECT COUNT(*) AS n FROM assignments WHERE status = 'open' AND due IS NOT NULL AND due < ?",

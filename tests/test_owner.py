@@ -99,3 +99,42 @@ def test_a_stale_page_is_left_out(owned, monkeypatch):
     assert search.search('print key card', mode='keyword')['chunks']
     execute('UPDATE kb_documents SET fetched_at = ?', (clock.iso(clock.now() - timedelta(days=8)),))
     assert not search.search('print key card', mode='keyword')['chunks']               # not refreshed for a week: out
+
+
+def test_the_demo_and_your_data_answer_differently(tmp_path, monkeypatch):
+    """The same question, logged out and logged in: each answer comes from its own data, nothing crosses over. No outer app
+    context here, so every request starts fresh, as in the real app."""
+    import sqlite3
+    from datetime import timedelta
+    from metro import clock, owner
+    from metro.ai import llm
+    monkeypatch.setattr(llm, 'ready', lambda: True)
+    monkeypatch.setattr(llm, 'chat', lambda *a, **k: {'content': ''})       # the code's routes and cards answer
+    app = create_app({'TESTING': True, 'OWNER_LOGIN': True, 'DATABASE': str(tmp_path / 'real.db'), 'BACKGROUND_SYNC': False})
+    with app.app_context():
+        owner.set_password('correct horse')
+    c = app.test_client()
+    c.get('/')                                                                 # logged out: the demo fills itself
+    c.get('/login')
+    with app.app_context():                                                    # YOUR data: written straight into its file
+        from metro.db import init_db
+        init_db()
+    con = sqlite3.connect(str(tmp_path / 'real.db'))
+    con.execute("INSERT INTO assignments (external_id, source, course_code, course_name, title, due, status, created_at) "
+                "VALUES ('real:1', 'moodle', 'TX99', 'My real course', 'My real essay', ?, 'open', ?)",
+                (clock.iso(clock.now() + timedelta(days=2)), clock.iso(clock.now())))
+    con.commit()
+    con.close()
+
+    def ask(q):
+        r = c.post('/assistant', json={'text': q}).get_json()
+        return r['answer'] + ' ' + str(r.get('cards'))
+
+    demo = ask('What is due this week?')
+    assert 'My real essay' not in demo and 'Sprint 2 review report' in demo          # the demo's own deadlines
+    _login(c)
+    mine = ask('What is due this week?')
+    assert 'My real essay' in mine and 'Sprint 2 review report' not in mine          # only yours
+    c.post('/logout', data={'csrf': _csrf(c, '/')})
+    hist = str(c.get('/assistant').get_json())
+    assert 'My real essay' not in hist and 'What is due this week?' in hist          # the demo's chat, not yours
