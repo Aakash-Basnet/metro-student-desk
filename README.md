@@ -15,7 +15,7 @@ pace for 55 credits, how to plan each deadline, and where a rule is written.
 | **The problem** | A student's information is scattered over Lukkarikone, a Moodle page per course, the Student's Guide, the library and IT pages, and OMA, and none of them helps with the decisions: which courses to sign up for before the window closes, whether the year is on pace, what to do this week. So signups are missed, deadlines come as a surprise, and students graduate late. |
 | **The AI solution** | One local app that brings it together and acts on it: a plan for every deadline and a warning before a heavy week, what to study today, study roadmaps, a helpdesk that answers from the school's pages with its sources, an assistant that answers and acts, the year checked against 55 credits (the pace that keeps a degree on time), and a registration advisor that picks next semester's courses before the signup closes. |
 | **AI** | A local model (Qwen 3 4B through Ollama) with tool calling; hybrid RAG (SQLite FTS5 + bge-m3 vectors in FAISS, reciprocal rank fusion, HyDE). The code checks everything the model returns. Nothing leaves the computer. |
-| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 35 test questions, median 2.4 s ([details](#measured-the-assistants-test-set)). 112 automated tests. |
+| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 35 test questions, median 2.4 s ([details](#measured-the-assistants-test-set)). 114 automated tests. |
 | **Permissions** | Metropolia Communications **granted permission** (3 December 2026) to use Metropolia's public pages, on two conditions: a password-protected demo, and content refreshed frequently. Metro meets both ([how](#use-of-metropolias-content)). OMA and the Moodle token still wait for an answer, so they stay mocked. |
 | **Built with** | Python, Flask, Jinja, SQLite, FAISS, plain JavaScript; Ollama (qwen3:4b-instruct, bge-m3). |
 | **Try it** | [Quick start](#quick-start-the-demo): about five minutes, then the local AI plans the demo semester. |
@@ -82,7 +82,7 @@ From there a local model (Qwen 3 4B through [Ollama](https://ollama.com)) works 
 
 | What the AI does | How |
 | --- | --- |
-| **Registration advisor** | Which courses to sign up for next semester. The code checks every course offered against the rules OMA checks (the signup window, prerequisites, seats, clashes with what the student is already in, the teaching language, the study plan, the credit room); the model chooses among the possible ones and gives a reason for each; the code checks the choice again. Above the picks, the year against 55 credits: passed, running and enrolled, then with the picks (the demo student starts "20 cr short"). It only advises: the student registers in OMA. On the OMA mock until Metropolia allows reading OMA. |
+| **Registration advisor** | Which courses to sign up for next semester. The code checks every course offered against the rules OMA checks (the signup window, prerequisites, seats, clashes with what the student is already in, the teaching language, the study plan, the credit room); the model chooses among the possible ones and gives a reason for each; the code checks the choice again and fills the credit room (swapping a pick out if a smaller course leaves room unused), so the year reaches 55 credits where the credits allow. Above the picks, the year against 55: passed, running and enrolled, then with the picks (the demo student: "20 cr short", then "On track"). It only advises: the student registers in OMA. On the OMA mock until Metropolia allows reading OMA. |
 | **Plans every assignment** | After each sync, every new deadline gets 2 to 5 concrete steps on days before it. The model sees each day's lesson hours and the work already planned on it, so it avoids full days. |
 | **Writes the reminders** | Two per deadline (3 days and 1 day before). The model writes the second one from what the assignment asks. |
 | **What to study today** | The two closest deadlines (with today's step of their plan) and one open topic of a roadmap, chosen by the code; the model only words each one as a concrete action that fits the free time. Dates are worked out by the code. |
@@ -145,7 +145,7 @@ qwen3:4b-instruct through Ollama on a regular desktop PC, no GPU server. A small
 yourself: `flask --app demo ai-eval` (it works on a copy of the demo, so the actions change nothing).
 
 <details>
-<summary><b>What the test runs found, and how each was fixed in code (not in the prompt): 16 faults</b></summary>
+<summary><b>What the test runs found, and how each was fixed in code (not in the prompt): 17 faults</b></summary>
 
 | Found | Fixed |
 | --- | --- |
@@ -165,6 +165,7 @@ yourself: `flask --app demo ai-eval` (it works on a copy of the demo, so the act
 | A follow-up ("and next week?") was answered from memory with an invented exam, and a reminder was then set for it | Follow-ups are completed from the earlier question (a chain unwinds to the first); an answer with dates but no tool behind it is replaced |
 | A plan named chapters the course never mentioned; a reminder said "On Tuesday, December 5" for a Saturday | Names the assignment does not give are taken out of the steps; dates and weekdays are taken out of reminders |
 | The demo answered from Metropolia's own pages left in its store | The search never uses them without the owner's login |
+| The advisor's picks left the year 2 credits short (a 3-credit course took room a 5-credit one could fill) | The check tries every set of possible courses and keeps the one that fills the room, with as many of the model's picks as fit |
 
 </details>
 
@@ -277,7 +278,7 @@ If demo rows ever got into your own data: `flask --app app clean-demo` (a backup
 ## Tests and evaluations
 
 ```bash
-python -m pytest                    # 112 tests; no model needed
+python -m pytest                    # 114 tests; no model needed
 flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR, keyword vs semantic vs hybrid (+ rerank, + HyDE)
 flask --app demo ai-eval            # the assistant's 35 questions (needs Ollama; runs on a copy of the demo)
 ```
@@ -323,7 +324,7 @@ metro/
   rag/mydata.py        the student's own courses, assignments, roadmaps and degree as documents
   rag/evaluate.py      Recall@3 and MRR over eval_set.json
   templates/, static/  server-rendered pages; one stylesheet with a dark and a light theme; no framework
-tests/                 112 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
+tests/                 114 pytest tests: parsing, sync, planning checks, the roadmap, the pages, the assistant's tools, the RAG pipeline, FAISS
 ```
 
 ## Use of Metropolia's content

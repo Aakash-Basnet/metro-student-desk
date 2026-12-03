@@ -107,6 +107,10 @@ I was already working on a larger personal project with a study and planning par
 - **The demo answered from Metropolia's own pages** (2026-12-03): pages read during development were still in the demo's
   store, and the search only left out pages older than a week. The search now never uses Metropolia's pages without the
   owner's login, whatever is stored; a test checks it.
+- **The advisor left the year 2 credits short** (2026-12-03): the model picked a 3-credit course, so its picks filled 18 of
+  20 credits and no 5-credit course fitted the rest. The check now tries every set of possible courses without a clash and
+  keeps the one with the most credits within the room, keeping as many of the model's picks as fit; a pick swapped out says
+  so. Four runs with the real model: 55 of 55 every time.
 - **A keyword match on one common word counted as an answer:** "How do I apply for a resit?" matched pages about *applying*.
   A keyword-only match is now not enough when half or more of the question's words appear nowhere in the sources.
 
@@ -139,7 +143,7 @@ The Helpdesk has an evaluation set of 28 labelled questions. Recall@3 is how oft
 
 ## Testing
 
-- 112 automated tests (pytest) cover:
+- 114 automated tests (pytest) cover:
   - parsing the calendars, the Moodle sync and the duplicate checks;
   - the date checks on AI plans (with a fake model);
   - the roadmap assembly;

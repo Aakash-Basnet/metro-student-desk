@@ -121,6 +121,32 @@ def _names(text, c):
     return text
 
 
+def _fill(picks, c):
+    """The most credits the room allows (so the year reaches 55 where it can), keeping as many of the chosen picks as fit.
+    Every set of possible courses without a clash is tried (a semester's offering is small); ties keep more of the chosen
+    picks, then the bigger module gaps and the signups that close first. -> (picks, codes swapped out)"""
+    from itertools import combinations
+    pool = sorted(c['possible'], key=lambda p: (-p['gap'], p['closes_in'], p['code']))[:16]
+    chosen = {p['code'] for p in picks}
+    best, best_key = [], None
+    for n in range(len(pool) + 1):
+        for combo in combinations(pool, n):
+            total = sum(p['credits'] for p in combo)
+            if total > c['room'] or any(_clash(a, b) for a, b in combinations(combo, 2)):
+                continue
+            key = (total, sum(p['code'] in chosen for p in combo), sum(p['gap'] for p in combo), -sum(p['closes_in'] for p in combo))
+            if best_key is None or key > best_key:
+                best, best_key = list(combo), key
+    if sum(p['credits'] for p in best) <= sum(p['credits'] for p in picks):
+        return picks, set()                    # the choice already fills as much as possible: it stays as it is
+    kept = {p['code']: p for p in picks}
+    out = [kept.get(p['code']) or {**p, 'reason': f"Added by the check to fill the credit room: {p['module']} still lacks {p['gap']} cr.",
+                                   'added': True} for p in best]
+    order = [p['code'] for p in picks]         # the model's order first, then what the check added
+    out.sort(key=lambda p: (order.index(p['code']) if p['code'] in order else len(order)))
+    return out, chosen - {p['code'] for p in best}
+
+
 def by_rules(c):
     """The plain-rules choice: the biggest module gaps first, then the signup that closes first; no clash, within the room."""
     order = sorted(c['possible'], key=lambda p: (-p['gap'], p['closes_in'], p['code']))
@@ -134,6 +160,9 @@ def _prompt(c):
     lines = [f"Credit room next semester: {c['room']} cr (already: " +
              ', '.join(f"{a['name']} {a['credits']} cr ({a['already']})" for a in c['already']) + ').',
              'Credits still missing per module: ' + ', '.join(f"{m['name']} {m['missing']}" for m in rec['modules']) + '.',
+             f"Fill the room exactly if the credits allow it (for {c['room']} cr: e.g. " + ' + '.join(['5'] * (c['room'] // 5)) +
+             '): every credit short of the room leaves the year short of 55.' if c['room'] % 5 == 0 and c['room'] else
+             f"Fill the room as fully as the credits allow.",
              'Courses the student can register for:']
     for p in c['possible']:
         lines.append(json.dumps({'code': p['code'], 'name': p['name'], 'credits': p['credits'], 'module': p['module'],
@@ -157,15 +186,12 @@ def advise(use_ai=True, today=None):
             picks = []
     if not picks:
         picks, summary = by_rules(c), ''
-    else:
-        # the check completes the choice: room left and a possible course that fits goes in, marked as added by the code
-        used = sum(p['credits'] for p in picks)
-        for p in sorted(c['possible'], key=lambda p: (-p['gap'], p['closes_in'], p['code'])):
-            if p['code'] in {x['code'] for x in picks} or used + p['credits'] > c['room'] or any(_clash(p, x) for x in picks):
-                continue
-            picks.append({**p, 'reason': f"Added by the check to fill the credit room: {p['module']} still lacks {p['gap']} cr.",
-                          'added': True})
-            used += p['credits']
+    # the check completes the choice: the most credits the room allows, so the year reaches 55 where it can (measured
+    # 2026-12-03: the model picked a 3-credit course, 18 of 20 cr, and the year ended 2 short)
+    picks, swapped = _fill(picks, c)
+    if swapped:                                  # the model's sentence named a course that is no longer picked
+        gone = ', '.join(p['name'] for p in c['possible'] if p['code'] in swapped)
+        summary = f"The check swapped out {gone} for courses that fill the credit room."
     for p in picks:
         checks = [f"signup open until {p['closes'].strftime('%a %d %b')} ({p['closes_in']} days)",
                   'prerequisites met' if p['needs'] else 'no prerequisites',
@@ -175,7 +201,8 @@ def advise(use_ai=True, today=None):
             p['reason'] = f"{p['module']}: {p['gap']} cr still missing."
     picked = {p['code'] for p in picks}
     skipped = [{'code': p['code'], 'name': p['name'], 'why': 'possible, but ' +
-                ('it clashes with ' + ', '.join(q['name'] for q in picks if _clash(p, q)) if any(_clash(p, q) for q in picks)
+                ('swapped out by the check, so the credit room is filled' if p['code'] in swapped
+                 else 'it clashes with ' + ', '.join(q['name'] for q in picks if _clash(p, q)) if any(_clash(p, q) for q in picks)
                  else 'there is no credit room left' if sum(q['credits'] for q in picks) + p['credits'] > c['room']
                  else 'lower priority this time')} for p in c['possible'] if p['code'] not in picked]
     result = {

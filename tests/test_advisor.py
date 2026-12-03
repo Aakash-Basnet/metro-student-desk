@@ -110,3 +110,31 @@ def test_on_track_is_answered_by_the_code(app, monkeypatch):
     assert (name, args) == ('oma_record', {'focus': 'pace'})
     lead = blocks.code_lead([blocks.build(name, args, bot.run_tool(name, args))])
     assert lead.startswith('20 credits short: 35 of 55 credits in 2026–27') and 'Ask the advisor' in lead
+
+
+def test_the_check_prefers_picks_that_reach_55(app, monkeypatch):
+    """Measured 2026-12-03: the model chose Web Back-end, Cloud Services and Professional English (13 cr; topped up to 18 of
+    20) and the year ended 2 credits short. The check now finds the set that fills the room, keeping the model's picks it can."""
+    from datetime import date
+    from metro.ai import advisor, llm
+    monkeypatch.setattr(advisor.clock, 'today', lambda: date(2026, 12, 3))
+    monkeypatch.setattr(llm, 'ask_json', lambda *a, **k: {'picks': [
+        {'code': 'TX00FA30', 'reason': 'Fills Core.'}, {'code': 'TX00EZ50', 'reason': 'Closes first.'},
+        {'code': 'TX00FC09', 'reason': 'Languages.'}], 'summary': 'Selected three courses including Professional English.'})
+    a = advisor.advise(use_ai=True, today=date(2026, 12, 3))
+    codes = [p['code'] for p in a['picks']]
+    assert a['total'] == a['room'] == 20 and a['pace']['on_track'] and a['pace']['total'] == 55
+    assert codes[:2] == ['TX00FA30', 'TX00EZ50'] and 'TX00FC09' not in codes      # the model's picks kept where they fit
+    assert a['made_by'] == 'ai' and a['summary'] == 'The check swapped out Professional English for courses that fill the credit room.'
+    assert any(s['code'] == 'TX00FC09' and 'swapped out' in s['why'] for s in a['skipped'])
+    assert all(p['added'] for p in a['picks'] if p['code'] not in ('TX00FA30', 'TX00EZ50'))
+
+
+def test_a_choice_that_fills_the_room_is_left_alone(app, monkeypatch):
+    from datetime import date
+    from metro.ai import advisor, llm
+    monkeypatch.setattr(llm, 'ask_json', lambda *a, **k: {'picks': [{'code': c, 'reason': 'ok'} for c in
+                                                                    ('TX00FA30', 'TX00EZ50', 'TX00FA10', 'TX00FA22')], 'summary': 'Four.'})
+    a = advisor.advise(use_ai=True, today=date(2026, 12, 3))
+    assert [p['code'] for p in a['picks']] == ['TX00FA30', 'TX00EZ50', 'TX00FA10', 'TX00FA22']
+    assert a['summary'] == 'Four.' and not any(p['added'] for p in a['picks'])
