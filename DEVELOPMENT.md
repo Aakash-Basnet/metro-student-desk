@@ -66,6 +66,8 @@ Each was found by testing or by using the app, and fixed.
   is now the same lesson, and two links carrying it show it once.
 - A first read of Metropolia's pages cut off by a restart showed "5 of 23" forever and never went on: the page now says
   it was interrupted, and the background check reads the rest by itself.
+- Behind the login the Helpdesk evaluation still used the demo's answer key, so it scored real pages against demo pages
+  (7 of 28): each data set now has its own key.
 
 **The assistant** (the 35-question test set and questions in a student's own words)
 - "When is my next exam?" searched the guide pages: clear data questions go to their own tool first.
@@ -115,7 +117,7 @@ test's own wording check), median 2.4 s. A small model does not answer the same 
 
 ## Testing
 
-120 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
+121 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
 (with a fake model), the roadmap, the Helpdesk pipeline, the advisor, the assistant's tools, the login and the pages. Every
 page was also checked by hand in both themes, with and without the model.
 

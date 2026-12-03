@@ -137,12 +137,12 @@
         <div class="bars cat-info">
           {% for m, r in ev.methods.items() %}
             <div class="b {{ 'best' if r.recall is defined and r.recall == best }}"><strong>{{ {'keyword': 'Keyword', 'vector': 'Semantic', 'hybrid': 'Hybrid', 'rerank': '+ rerank', 'hyde': '+ HyDE'}.get(m, m) }}</strong>
-              {% if r.skipped %}<span class="hint" style="grid-column:span 2;margin:0">Needs the search model</span>
+              {% if r.skipped %}<span class="hint" style="grid-column:span 2;margin:0">{% if (m in ('rerank', 'hyde') and ai.running and ai.has_model) or (m == 'vector' and embed_ok) %}Ready now: press Run{% elif m in ('rerank', 'hyde') %}Needs the local AI{% else %}Needs the search model{% endif %}</span>
               {% else %}<span class="track"><span style="width:{{ r.recall_pct }}%"></span></span>
                 <span class="num"><b>{{ r.recall }}/{{ ev.questions }}</b></span>{% endif %}</div>
           {% endfor %}
         </div>
-        <p class="hint" style="margin-top:12px">Run {{ ev.at | when('%d %b %H:%M') }}. "+ HyDE" (on in answers) adds an imagined
+        <p class="hint" style="margin-top:12px">Last run {{ ev.at | when('%d %b %H:%M') }}, on {{ "Metropolia's pages" if real_in_use else 'the demo pages' }}. "+ HyDE" (on in answers) adds an imagined
           guide passage as a third vote; "+ rerank" (off: no clear gain with this model) adds the model's ranking instead.</p>
       {% else %}
         <p class="muted">Tests each search method on labelled questions.</p>

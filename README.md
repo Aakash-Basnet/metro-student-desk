@@ -19,7 +19,7 @@ Built with Flask, it puts the timetable, the deadlines, the study record and the
 | **The problem** | Students graduate late, and the decisions behind it are left to them: which courses to take, when to do the work, where a rule is written. The information for each is spread over separate systems. |
 | **What the AI does** | Advises next semester's courses and checks the year against 55 credits; plans every deadline into steps and says what to study today; answers school questions from the school's pages, with sources; an assistant that answers and acts across all of it. |
 | **Why it can be trusted** | The code checks everything the model returns: the rules, the dates, the course picks, the citations. A wrong answer falls back to plain rules. |
-| **Measured** | Helpdesk: the right page in the top 3 for 28 of 28 questions (26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 35 test questions, median 2.4 s. 120 automated tests, run on Ubuntu after every push. |
+| **Measured** | Helpdesk: the right page in the top 3 for 28 of 28 questions (26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 35 test questions, median 2.4 s. 121 automated tests, run on Ubuntu after every push. |
 | **Permission** | Metropolia's public pages are used with Metropolia's permission, behind a login ([details](#use-of-metropolias-content)). |
 | **Built with** | Python, Flask, SQLite, FAISS, Jinja, JavaScript; a local model through Ollama (qwen3:4b-instruct, bge-m3). Nothing leaves the computer. |
 | **Try it** | [Quick start](#quick-start): about five minutes. |
@@ -107,7 +107,7 @@ tool was used **and** the answer has the right facts.
 pages: keyword 21, semantic 24, hybrid 25, hybrid + HyDE 26 of 28 (MRR 0.87). On the 22 demo pages: 28 of 28. A reranker
 was measured too and left off.
 
-**What testing caught.** Testing and using the app found 21 faults. Six of them:
+**What testing caught.** Testing and using the app found 22 faults. Six of them:
 
 | Found | Now |
 | --- | --- |
@@ -185,7 +185,7 @@ If Metropolia offered a sign-in for apps like this (OMA, Moodle, the timetable),
 ## Tests
 
 ```bash
-python -m pytest                    # 120 tests; no model needed
+python -m pytest                    # 121 tests; no model needed
 flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR per method
 flask --app demo ai-eval            # the assistant's 35 questions (needs Ollama; runs on a copy of the demo)
 ```
@@ -222,7 +222,7 @@ metro/
   ai/roadmap.py        the roadmap builder
   rag/                 Metro Helpdesk: ingest, clean, chunk, embed, index, search, answer, evaluate
   templates/, static/  the pages and one stylesheet (light and dark)
-tests/                 120 pytest tests
+tests/                 121 pytest tests
 ```
 
 </details>

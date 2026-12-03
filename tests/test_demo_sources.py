@@ -88,3 +88,13 @@ def test_a_reading_cut_off_by_a_restart_is_not_shown_as_running(app, monkeypatch
     assert p['running'] is False and p['step'].startswith('Interrupted')
     monkeypatch.setattr(sources, 'real_on', lambda: True)
     assert set(ingest.due_sources()) == set(ingest.AUTO_EVERY)        # never finished, so due: it resumes by itself
+
+
+def test_the_evaluation_uses_the_answer_key_of_what_is_searched(app, monkeypatch):
+    """The demo pages and Metropolia's pages have different addresses: each is scored with its own answer key."""
+    demo = evaluate.load()
+    assert not any('academic-calendar/' in e for q in demo for e in q['expect'])      # demo slugs
+    monkeypatch.setattr(sources, 'in_use', lambda: True)
+    real = evaluate.load()
+    assert [q['q'] for q in real][:5] == [q['q'] for q in demo][:5] and real != demo
+    assert any('academic-calendar/' in e for q in real for e in q['expect'])          # Metropolia's own addresses

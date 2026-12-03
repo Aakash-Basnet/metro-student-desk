@@ -527,7 +527,7 @@ def knowledge():
         'knowledge.html', stats=stats, sources=shown, skipped=sources.SKIPPED, names=sources.NAMES, real=real, leftover=leftover,
         progress=ingest.progress_state(), ev=evaluate.last(), checked=setting('kb_checked') or {},
         note_courses=[c for c in courses.all_courses() if c['status'] != 'passed'],
-        next_checks={s['key']: ingest.next_check(s['key']) for s in shown}, kb_auto=setting('kb_auto', True), embed_ok=embeddings.available(), embed_model=embeddings.model(),
+        next_checks={s['key']: ingest.next_check(s['key']) for s in shown}, kb_auto=setting('kb_auto', True), embed_ok=embeddings.available(), embed_model=embeddings.model(), real_in_use=sources.in_use(),
         vector_engine=search.engine(), chunk_words=chunking.TARGET_WORDS, overlap_words=chunking.OVERLAP_WORDS, rrf_k=search.RRF_K,
         logs={s['key']: last_sync(f"kb-{s['key']}") for s in shown},
         categories=query('SELECT source, category, COUNT(*) AS n FROM kb_documents GROUP BY source, category ORDER BY source, n DESC'),

@@ -1,4 +1,5 @@
-"""EVALUATION: does the right page come back? Labelled questions (eval_set.json), each with the page(s) that answer it.
+"""EVALUATION: does the right page come back? Labelled questions (eval_set.json on the real pages, eval_demo.json on the
+demo pages), each with the page(s) that answer it.
 
 For keyword-only, vector-only and hybrid retrieval:
 - Recall@3: the share of questions whose expected page is among the first three pages returned.
@@ -12,10 +13,16 @@ import time
 from ..db import now_iso, set_setting, setting
 from . import chunking, embeddings, search
 
-EVAL_FILE = os.path.join(os.path.dirname(__file__), 'eval_set.json')
+EVAL_FILE = os.path.join(os.path.dirname(__file__), 'eval_set.json')         # labelled on Metropolia's real pages
+DEMO_FILE = os.path.join(os.path.dirname(__file__), 'eval_demo.json')        # the same questions, on the demo pages
 
 
-def load(path=EVAL_FILE):
+def load(path=None):
+    """The answer key for what is searched now: Metropolia's real pages behind the login, else the demo pages (their
+    addresses differ, so one key scores the other as all wrong)."""
+    if path is None:
+        from .sources import in_use
+        path = EVAL_FILE if in_use() else DEMO_FILE
     with open(path, encoding='utf-8') as f:
         return json.load(f)
 
