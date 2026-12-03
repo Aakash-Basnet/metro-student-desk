@@ -6,7 +6,7 @@
 {% block intro %}<p>Turn a course into stages and topics to tick off.</p>{% endblock %}
 {% block body %}
 {% set ai_ok = ai.on and ai.running and ai.has_model %}
-<div class="grid g2">
+<div class="grid g2" style="align-items:start">
   <section class="card cat-study">
     <div class="card-head"><div class="title">{{ icon('bot') }}<h2>Build a roadmap</h2></div></div>
     <form method="post" action="{{ url_for('main.roadmap_build') }}" enctype="multipart/form-data">

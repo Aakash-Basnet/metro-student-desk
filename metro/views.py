@@ -519,13 +519,18 @@ def knowledge():
         pass
     stats = index.stats()
     real = sources.in_use()
+    ev = evaluate.last()
+    # the questions the method in use did not find (+ HyDE when it ran, else hybrid)
+    by = next((m for m in ('hyde', 'hybrid', 'keyword') if ev and (ev['methods'].get(m) or {}).get('recall') is not None), None)
+    missed = [r['q'] for r in ev['rows'] if not r.get(by) or r[by] > ev['k']] if by else []
     shown = sources.shown()
     # pages of sources not in use now (the real Metropolia pages, read before the crawler was turned off): shown, with Remove
     keep = {s['key'] for s in shown} | {'my-data'}
     leftover = sum(v['docs'] for k, v in stats.items() if k not in keep)
     return render_template(
         'knowledge.html', stats=stats, sources=shown, skipped=sources.SKIPPED, names=sources.NAMES, real=real, leftover=leftover,
-        progress=ingest.progress_state(), ev=evaluate.last(), checked=setting('kb_checked') or {},
+        progress=ingest.progress_state(), ev=ev, missed=missed, missed_by=by, ev_progress=evaluate.progress_state(), ev_names=evaluate.NAMES,
+        my_examples=_my_examples(), checked=setting('kb_checked') or {},
         note_courses=[c for c in courses.all_courses() if c['status'] != 'passed'],
         next_checks={s['key']: ingest.next_check(s['key']) for s in shown}, kb_auto=setting('kb_auto', True), embed_ok=embeddings.available(), embed_model=embeddings.model(), real_in_use=sources.in_use(),
         vector_engine=search.engine(), chunk_words=chunking.TARGET_WORDS, overlap_words=chunking.OVERLAP_WORDS, rrf_k=search.RRF_K,
@@ -641,9 +646,27 @@ def knowledge_embed():
 @bp.post('/knowledge/eval')
 def knowledge_eval():
     from .rag import evaluate
-    r = evaluate.run()
-    flash(f"Evaluation: {r['questions']} questions run.")
+    if not evaluate.start(current_app._get_current_object()):
+        flash('The evaluation is running already.')
     return redirect(url_for('main.knowledge') + '#eval')
+
+
+@bp.get('/knowledge/eval/progress')
+def knowledge_eval_progress():
+    from .rag import evaluate
+    return jsonify(evaluate.progress_state())
+
+
+def _my_examples():
+    """Example questions about the student's own courses, made from what is in the data now (never a demo course's name)."""
+    out = []
+    a = query("SELECT title FROM assignments WHERE status = 'open' AND due >= ? ORDER BY due LIMIT 1", (clock.iso(clock.now()),), one=True)
+    if a:
+        out.append(f'What does "{a["title"]}" ask?')
+    c = query("SELECT name, code FROM courses WHERE status = 'running' ORDER BY name LIMIT 1", one=True)
+    if c:
+        out.append(f'What is due in {c["name"] or c["code"]}?')
+    return out
 
 
 @bp.post('/assistant/clear')

@@ -41,7 +41,7 @@
     <p class="muted">Import your programme (a JSON file of its groups and courses) to see the credits still missing in each group.</p>
   {% endif %}
   <div class="row" style="margin-top:10px">
-    {% for name in prog_files %}
+    {% for name in ([] if is_demo else prog_files) %}
       <form method="post" action="{{ url_for('main.degree_programme') }}"><input type="hidden" name="name" value="{{ name }}">
         <button class="{{ 'primary' if not prog }}">{{ icon('upload', 'sm') }} Import {{ name.split('.')[0] }}</button></form>
     {% endfor %}

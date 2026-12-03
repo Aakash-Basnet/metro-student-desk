@@ -274,13 +274,11 @@ def start(app, keys=None, max_pages=None, full=False):
         return False
 
     from flask import g
-    from ..db import demo_on
-    demo = demo_on()
 
     def run():
         try:
             with app.app_context():
-                g.force_demo = demo   # the pages go into the data the page was showing
+                g.real_only = True    # Metropolia's pages only ever go into the real data
                 set_setting('kb_progress', {'running': True, 'step': 'Starting', 'done': 0, 'total': 0})
 
                 def crawled(name, done, total, url):

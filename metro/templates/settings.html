@@ -55,7 +55,13 @@
     <div class="card-head"><div class="title">{{ icon('plug') }}<h2>Your data</h2></div>
       <span class="tag {{ '' if is_demo else 'ok' }}">{{ 'Demo' if is_demo else 'Your own' }}</span></div>
     {% if is_demo %}
-      <p class="muted">The demo is shown. Log in for your own timetable, Moodle deadlines and Metropolia's pages.</p>
+      <ul class="data-list">
+        <li><span class="grow"><strong>Timetable</strong><span class="sub">Lukkarikone</span></span><span class="tag">Made up</span></li>
+        <li><span class="grow"><strong>Deadlines</strong><span class="sub">Moodle calendar</span></span><span class="tag">Made up</span></li>
+        <li><span class="grow"><strong>Metropolia's pages</strong><span class="sub">Metro Helpdesk</span></span><span class="tag">Demo pages</span></li>
+        <li><span class="grow"><strong>Study record</strong><span class="sub">OMA</span></span><span class="tag">Mock</span></li>
+      </ul>
+      <p class="hint">Your own data appears after logging in.</p>
     {% else %}
       <ul class="data-list">
         <li><span class="grow"><strong>Timetable</strong><span class="sub">Lukkarikone</span></span>
@@ -101,17 +107,13 @@
     <p class="hint" id="notify-state"></p>
   </section>
 
-  <section class="card cat-plain">
+  <section class="card cat-plain" style="grid-column:1 / -1">
     <div class="card-head"><div class="title">{{ icon('settings') }}<h2>Preferences</h2></div></div>
     <form method="post" action="{{ url_for('main.settings_general') }}">
       <div class="row">
         <div><label for="wh">Waking hours a day</label><input id="wh" name="waking_hours" value="{{ s.waking_hours }}"></div>
         <div><label for="tc">Credits of the degree</label><input id="tc" name="target_credits" value="{{ s.target_credits }}"></div>
-      </div>
-      <div class="row">
         <div><label for="tz">Time zone</label><input id="tz" name="timezone" value="{{ s.timezone }}"></div>
-      </div>
-      <div class="row">
         <div><label for="ou">Ollama address</label><input id="ou" name="ollama_url" value="{{ s.ollama_url }}"></div>
         <div><label for="om">Model</label><input id="om" name="ollama_model" value="{{ s.ollama_model }}"></div>
       </div>

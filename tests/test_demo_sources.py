@@ -98,3 +98,49 @@ def test_the_evaluation_uses_the_answer_key_of_what_is_searched(app, monkeypatch
     real = evaluate.load()
     assert [q['q'] for q in real][:5] == [q['q'] for q in demo][:5] and real != demo
     assert any('academic-calendar/' in e for q in real for e in q['expect'])          # Metropolia's own addresses
+
+
+def test_the_demo_never_keeps_metropolia_pages_or_answers_that_quote_them(app, monkeypatch):
+    """Pages read into the demo by an earlier version, and chat answers that quoted them, are removed when the demo is shown."""
+    import json
+    from flask import g
+    from metro.db import execute, now_iso, query
+    from metro.rag import index
+    index.upsert('https://opiskelijan.metropolia.fi/en/exams', 'Exams', 'student-guide', 'x', [('Exams', ['Exam rules.'])])
+    execute("INSERT INTO chat (role, content, created_at) VALUES ('user', 'When is my exam?', ?)", (now_iso(),))
+    execute("INSERT INTO chat (role, content, meta, created_at) VALUES ('assistant', 'See the guide [S1].', ?, ?)",
+            (json.dumps({'sources': [{'url': 'https://opiskelijan.metropolia.fi/en/exams'}]}), now_iso()))
+    execute("INSERT INTO chat (role, content, created_at) VALUES ('user', 'Hello', ?)", (now_iso(),))
+    g.force_demo = True                                    # the demo is shown
+    demo_pages.ensure()
+    assert not query("SELECT 1 FROM kb_documents WHERE source = 'student-guide'")
+    assert [r['content'] for r in query('SELECT content FROM chat')] == ['Hello']
+
+
+def test_a_question_whose_page_is_not_read_is_not_counted(app):
+    demo_pages.load()
+    qs = [{'q': 'How do I apply for a student exchange?', 'expect': ['student-exchange']},
+          {'q': 'Where is the sauna?', 'expect': ['/never-read-sauna']}]
+    r = evaluate.run(qs, modes=('keyword',))
+    assert r['questions'] == 1 and r['unread'] == ['Where is the sauna?']
+    assert r['methods']['keyword']['recall'] == 1
+
+
+def test_the_evaluation_runs_in_the_background(app, client, monkeypatch):
+    import threading
+    started = threading.Event()
+    monkeypatch.setattr(evaluate, 'run', lambda **kw: started.set())
+    r = client.post('/knowledge/eval')
+    assert r.status_code == 302 and started.wait(5)        # the page answers at once; the run goes on by itself
+    for _ in range(50):
+        if not evaluate._running.locked():
+            break
+        __import__('time').sleep(0.05)
+    assert client.get('/knowledge/eval/progress').get_json()['running'] is False
+
+
+def test_example_questions_come_from_your_own_data(app, client):
+    from metro.db import execute, now_iso
+    execute("INSERT INTO courses (code, name, status, source, created_at) VALUES ('TX01', 'Signals and Systems', 'running', 'you', ?)", (now_iso(),))
+    html = client.get('/knowledge').data.decode()
+    assert 'What is due in Signals and Systems?' in html and 'ER diagram' not in html

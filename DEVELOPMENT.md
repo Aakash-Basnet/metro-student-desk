@@ -68,6 +68,10 @@ Each was found by testing or by using the app, and fixed.
   it was interrupted, and the background check reads the rest by itself.
 - Behind the login the Helpdesk evaluation still used the demo's answer key, so it scored real pages against demo pages
   (7 of 28): each data set now has its own key.
+- The demo's own database still held Metropolia's pages and chat answers quoting them, from an early version: they were never
+  searched, but the open view listed them. The demo now removes them by itself.
+- The evaluation ran inside the page request: with the local AI, minutes of a waiting browser. It now runs in the background
+  with its progress, and a question whose page is not read yet is listed apart instead of counted as a miss.
 
 **The assistant** (the 35-question test set and questions in a student's own words)
 - "When is my next exam?" searched the guide pages: clear data questions go to their own tool first.
@@ -117,7 +121,7 @@ test's own wording check), median 2.4 s. A small model does not answer the same 
 
 ## Testing
 
-121 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
+125 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
 (with a fake model), the roadmap, the Helpdesk pipeline, the advisor, the assistant's tools, the login and the pages. Every
 page was also checked by hand in both themes, with and without the model.
 

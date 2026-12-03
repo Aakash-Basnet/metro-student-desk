@@ -199,11 +199,28 @@ def find(source, slug):
 def ensure():
     """While Metropolia's own pages are off: make sure every demo page is in the index (a removed or new page is loaded again)."""
     from . import sources
-    from ..db import query
+    from ..db import demo_on, query
     if sources.in_use():
         return None
+    if demo_on():
+        clean_demo()
     have = query("SELECT COUNT(*) AS n FROM kb_documents WHERE url LIKE '/helpdesk/demo/%'", one=True)['n']
     return load() if have < len(PAGES) else None
+
+
+def clean_demo():
+    """The demo never holds Metropolia's pages (its condition: only behind the owner's login): pages read into it by an earlier
+    version are removed, with the chat answers that quoted them. -> the number of pages removed."""
+    from . import index, sources
+    from ..db import execute, query
+    gone = 0
+    for r in query('SELECT url, source FROM kb_documents'):
+        if r['source'] in sources.BY_KEY:
+            index.delete(r['url'])
+            gone += 1
+    for r in query("SELECT id FROM chat WHERE role = 'assistant' AND (meta LIKE '%metropolia.fi%' OR content LIKE '%metropolia.fi%')"):
+        execute("DELETE FROM chat WHERE id = ? OR id = (SELECT MAX(id) FROM chat WHERE id < ? AND role = 'user')", (r['id'], r['id']))
+    return gone
 
 
 def load():

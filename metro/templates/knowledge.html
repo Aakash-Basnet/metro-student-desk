@@ -7,7 +7,7 @@
 {% block body %}
 {% set total_docs = stats.values() | sum(attribute='docs') %}
 
-{# the top line of the F: ask #}
+{# 1. ask #}
 <section class="card cat-info" id="ask" data-url="{{ url_for('main.api_ask') }}">
   <div class="card-head"><div class="title">{{ icon('search') }}<div><span class="eyebrow">Ask</span><h2>Ask the sources</h2></div></div>
     <div class="modes" role="radiogroup" aria-label="Search">
@@ -24,22 +24,22 @@
     <button class="primary">{{ icon('send', 'sm') }} Ask</button>
   </form>
   <div class="examples">
-    {% for label, cat, qs in [('Metropolia', 'cat-info', ['How do I enrol for the academic year?', 'Can I get more time to finish my degree?', 'How do I change my password?', 'Where can I find e-books?']),
-                              ('Your courses', 'cat-learn', ['What does the ER diagram assignment ask?', 'What is in week 3 of Databases?'])] %}
+    {% set rows = [('Metropolia', 'cat-info', ['How do I enrol for the academic year?', 'Can I get more time to finish my degree?', 'How do I change my password?', 'Where can I find e-books?'])] %}
+    {% if my_examples %}{% set rows = rows + [('Your courses', 'cat-learn', my_examples)] %}{% endif %}
+    {% for label, cat, qs in rows %}
       <div class="ex-row {{ cat }}"><span class="ex-label">{{ label }}</span>
         <div class="chips">{% for q in qs %}<button type="button" data-q="{{ q }}"><span class="d"></span>{{ q }}</button>{% endfor %}</div></div>
     {% endfor %}
   </div>
-  {% if not total_docs %}<p class="hint">Nothing indexed yet. Read the sources first (right).</p>{% endif %}
+  {% if not total_docs %}<p class="hint">Nothing indexed yet. Read the sources first (below).</p>{% endif %}
 </section>
 
-<div class="f-cols" style="margin-top:16px">
-  {# the stem: the answer and its evidence #}
-  <div>
+{# 2. the answer and its evidence, full width #}
+<div class="kb-answer">
     {# until the first question: what will appear here #}
     <section class="card cat-plain answer-placeholder" id="result-hint">
       <div class="card-head"><div class="title">{{ icon('bot') }}<div><span class="eyebrow">Answer</span><h2>Your answer appears here</h2></div></div></div>
-      <p class="muted" style="margin:0">Ask above, or pick an example. {% if not total_docs %}First read the sources (right): it takes about 10 minutes once, then only changes are read.{% endif %}</p>
+      <p class="muted" style="margin:0">Ask above, or pick an example. {% if not total_docs %}First read the sources (below): it takes about 10 minutes once, then only changes are read.{% endif %}</p>
     </section>
     <section class="card cat-info" id="result" hidden>
       <div class="card-head"><div class="title">{{ icon('bot') }}<div><span class="eyebrow">Answer</span><h2 id="r-q"></h2></div></div>
@@ -61,10 +61,10 @@
     </section>
 
 
-  </div>
+</div>
 
-  {# the right column: what is indexed, and how well it is found #}
-  <div>
+{# 3. what is indexed, and how well it is found: side by side #}
+<div class="grid g2 kb-pair">
     <section class="card cat-info" id="sources">
       <div class="card-head"><div class="title">{{ icon('globe') }}<div><span class="eyebrow">Sources</span><h2>What is indexed</h2></div></div></div>
       {% for s in sources %}
@@ -128,31 +128,49 @@
       {% endif %}
     </section>
 
-    <section class="card cat-learn" id="eval" style="margin-top:16px">
+
+    <section class="card cat-learn" id="eval" data-url="{{ url_for('main.knowledge_eval_progress') }}" data-running="{{ '1' if ev_progress.running else '' }}">
       <div class="card-head"><div class="title">{{ icon('gauge') }}<div><span class="eyebrow">Evaluation</span><h2>Is the right page found?</h2></div></div>
-        <form method="post" action="{{ url_for('main.knowledge_eval') }}"><button class="small" {{ 'disabled' if not total_docs }}>Run</button></form></div>
+        {% if not ev_progress.running %}<form method="post" action="{{ url_for('main.knowledge_eval') }}"><button class="small" {{ 'disabled' if not total_docs }}>Run</button></form>{% endif %}</div>
+      {% if ev_progress.running %}
+        <p class="hint"><span class="tag soon">running</span> <span id="eval-step">{{ ev_progress.step }} {{ ev_progress.done }}/{{ ev_progress.total }}</span>
+          · with the local AI it takes a few minutes</p>
+      {% elif ev_progress.error %}<p class="hint"><span class="tag late">failed</span> {{ ev_progress.error }}</p>{% endif %}
       {% if ev %}
         {% set best = ev.methods.values() | selectattr('recall', 'defined') | map(attribute='recall') | max %}
         <p class="muted" style="margin-bottom:12px">{{ ev.questions }} test questions · right page in the top {{ ev.k }}</p>
         <div class="bars cat-info">
           {% for m, r in ev.methods.items() %}
-            <div class="b {{ 'best' if r.recall is defined and r.recall == best }}"><strong>{{ {'keyword': 'Keyword', 'vector': 'Semantic', 'hybrid': 'Hybrid', 'rerank': '+ rerank', 'hyde': '+ HyDE'}.get(m, m) }}</strong>
+            <div class="b {{ 'best' if r.recall is defined and r.recall == best }}"><strong>{{ ev_names.get(m, m) }}</strong>
               {% if r.skipped %}<span class="hint" style="grid-column:span 2;margin:0">{% if (m in ('rerank', 'hyde') and ai.running and ai.has_model) or (m == 'vector' and embed_ok) %}Ready now: press Run{% elif m in ('rerank', 'hyde') %}Needs the local AI{% else %}Needs the search model{% endif %}</span>
               {% else %}<span class="track"><span style="width:{{ r.recall_pct }}%"></span></span>
                 <span class="num"><b>{{ r.recall }}/{{ ev.questions }}</b></span>{% endif %}</div>
           {% endfor %}
         </div>
-        <p class="hint" style="margin-top:12px">Last run {{ ev.at | when('%d %b %H:%M') }}, on {{ "Metropolia's pages" if real_in_use else 'the demo pages' }}. "+ HyDE" (on in answers) adds an imagined
-          guide passage as a third vote; "+ rerank" (off: no clear gain with this model) adds the model's ranking instead.</p>
+        {% if missed or ev.unread %}
+        <details class="how" style="margin-top:12px"><summary>{{ missed | length }} missed{% if ev.unread %} · {{ ev.unread | length }} not counted{% endif %}</summary>
+          {% if missed %}<p class="hint">Not in the top {{ ev.k }} with {{ ev_names[missed_by] }}:</p>
+            <ul class="hint">{% for r in missed %}<li>{{ r.q }}</li>{% endfor %}</ul>{% endif %}
+          {% if ev.unread %}<p class="hint">Not counted: the page that answers them is not read yet.</p>
+            <ul class="hint">{% for q in ev.unread %}<li>{{ q }}</li>{% endfor %}</ul>{% endif %}
+        </details>
+        {% endif %}
+        <p class="hint card-foot">Last run {{ ev.at | when('%d %b %H:%M') }}, on {{ "Metropolia's pages" if real_in_use else 'the demo pages' }}.
+          "+ HyDE" (used in answers) adds an imagined guide passage as a third vote; "+ rerank" (not used: no clear gain) the model's ranking.</p>
       {% else %}
-        <p class="muted">Tests each search method on labelled questions.</p>
+        <p class="muted" style="margin-bottom:12px">28 test questions · right page in the top 3</p>
+        <div class="bars cat-info">
+          {% for m, name in ev_names.items() %}
+            <div class="b"><strong>{{ name }}</strong><span class="track"><span style="width:0"></span></span><span class="num">–</span></div>
+          {% endfor %}
+        </div>
+        <p class="hint card-foot">Not run yet. Press Run: each method answers the same questions.</p>
       {% endif %}
     </section>
-  </div>
 </div>
 
 {# how it works, full width so the diagram fits #}
-<div style="margin-top:16px">
+<div style="margin-top:20px">
     <section class="card cat-plain" id="how">
       <div class="card-head"><div class="title">{{ icon('gauge') }}<div><span class="eyebrow">How it works</span><h2>From question to answer</h2></div></div></div>
       <ol class="steps-list">
@@ -307,6 +325,19 @@
     };
     document.getElementById('ask-form').addEventListener('submit', (e) => { e.preventDefault(); ask(q.value); });
     box.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.q)));
+    // while the evaluation runs: follow it, reload at the end
+    const evc = document.getElementById('eval');
+    if (evc && evc.dataset.running) {
+      const evPoll = async () => {
+        try {
+          const p = await fetch(evc.dataset.url).then((x) => x.json());
+          if (!p.running) return location.reload();
+          document.getElementById('eval-step').textContent = `${p.step} ${p.done}/${p.total}`;
+        } catch (e) { /* try again */ }
+        setTimeout(evPoll, 2000);
+      };
+      setTimeout(evPoll, 2000);
+    }
     // while the sources are read: follow the progress, reload at the end
     const crawl = document.getElementById('crawl');
     if (crawl && crawl.dataset.running) {
