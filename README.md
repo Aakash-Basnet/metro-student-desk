@@ -1,5 +1,7 @@
 # Metro Study Desk
 
+[![tests](https://github.com/Aakash-Basnet/metro-student-desk/actions/workflows/tests.yml/badge.svg)](https://github.com/Aakash-Basnet/metro-student-desk/actions/workflows/tests.yml)
+
 **A local AI that helps Metropolia students graduate on time.** It advises which courses to sign up for before the signup
 closes, so the year stays on pace for 55 credits; it plans each deadline into daily work; and it answers school questions
 with sources. **The code checks every answer.**
@@ -17,7 +19,7 @@ Built with Flask, it puts the timetable, the deadlines, the study record and the
 | **The problem** | A student's information is scattered over Lukkarikone, a Moodle page per course, the Student's Guide, the library and IT pages, and OMA, and none of them helps with the decisions: which courses to sign up for before the window closes, whether the year is on pace, what to do this week. So signups are missed, deadlines come as a surprise, and students graduate late. |
 | **The AI solution** | One local app that brings it together and acts on it: a plan for every deadline and a warning before a heavy week, what to study today, study roadmaps, a helpdesk that answers from the school's pages with its sources, an assistant that answers and acts, the year checked against 55 credits (the pace that keeps a degree on time), and a registration advisor that picks next semester's courses before the signup closes. |
 | **AI** | A local model (Qwen 3 4B through Ollama) with tool calling; hybrid RAG (SQLite FTS5 + bge-m3 vectors in FAISS, reciprocal rank fusion, HyDE). The code checks everything the model returns. Nothing leaves the computer. |
-| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 35 test questions, median 2.4 s ([details](#measured-the-assistants-test-set)). 114 automated tests. |
+| **Measured** | Helpdesk search: the right page in the top 3 for 28 of 28 demo questions (25–26 of 28 on about 260 real Metropolia pages). Assistant: 34 of 35 test questions, median 2.4 s ([details](#measured-the-assistants-test-set)). 114 automated tests, run on Ubuntu by GitHub Actions after every push. |
 | **Permissions** | Metropolia Communications **granted permission** (3 December 2026) to use Metropolia's public pages, on two conditions: a password-protected demo, and content refreshed frequently. Metro meets both ([how](#use-of-metropolias-content)). OMA and the Moodle token still wait for an answer, so they stay mocked. |
 | **Built with** | Python, Flask, Jinja, SQLite, FAISS, plain JavaScript; Ollama (qwen3:4b-instruct, bge-m3). |
 | **Try it** | [Quick start](#quick-start-the-demo): about five minutes, then the local AI plans the demo semester. |
@@ -284,6 +286,8 @@ python -m pytest                    # 114 tests; no model needed
 flask --app demo kb eval            # Helpdesk search: Recall@3 and MRR, keyword vs semantic vs hybrid (+ rerank, + HyDE)
 flask --app demo ai-eval            # the assistant's 35 questions (needs Ollama; runs on a copy of the demo)
 ```
+
+The tests also run on Ubuntu after every push ([GitHub Actions](.github/workflows/tests.yml)); developed on Windows 11.
 
 ## How it is built
 
