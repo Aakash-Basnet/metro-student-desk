@@ -60,6 +60,10 @@ Each was found by testing or by using the app, and fixed.
 - A calendar link leaked into an error message: errors are reduced to the reason.
 - An early demo filled the real database: the demo got its own database, and a cleanup command removes strays.
 - The vector store had fallen back to a plain scan: FAISS is now always used, and a test checks it against plain cosine.
+- Using it with my own data: old plan steps stayed on Today long after their deadline (the calendar export cannot say an
+  assignment was handed in): late steps now show only while the assignment is still due.
+- A lesson the timetable renumbered showed as cancelled while it was still on the week: the same course at the same time
+  is now the same lesson, and two links carrying it show it once.
 
 **The assistant** (the 35-question test set and questions in a student's own words)
 - "When is my next exam?" searched the guide pages: clear data questions go to their own tool first.
@@ -107,7 +111,7 @@ test's own wording check), median 2.4 s. A small model does not answer the same 
 
 ## Testing
 
-116 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
+118 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
 (with a fake model), the roadmap, the Helpdesk pipeline, the advisor, the assistant's tools, the login and the pages. Every
 page was also checked by hand in both themes, with and without the model.
 

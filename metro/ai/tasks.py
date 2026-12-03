@@ -204,13 +204,15 @@ def plan_all(limit=10):
 # ------------------------------------------------------------------ today
 
 def tasks_for(day):
-    """The open steps and reminders of a day, and the late steps (their day passed, not done)."""
+    """The open steps and reminders of a day, and the late steps (their day passed, not done) while their assignment is still
+    due. Once the deadline has passed, its old steps no longer show: the calendar export cannot say it was handed in."""
     return query(
         "SELECT t.*, a.title AS a_title, a.course_code, a.due, a.url FROM tasks t "
         "LEFT JOIN assignments a ON a.id = t.assignment_id "
         "WHERE t.done = 0 AND (a.id IS NULL OR a.status = 'open') AND "
-        "(t.on_date = ? OR (t.kind = 'step' AND t.on_date < ?)) ORDER BY t.on_date, t.at_time = '', t.at_time, t.kind DESC, a.due",
-        (day.isoformat(), day.isoformat()))
+        "(t.on_date = ? OR (t.kind = 'step' AND t.on_date < ? AND (a.due IS NULL OR a.due >= ?))) "
+        "ORDER BY t.on_date, t.at_time = '', t.at_time, t.kind DESC, a.due",
+        (day.isoformat(), day.isoformat(), clock.iso(clock.now())))
 
 
 def next_topics(limit=3):

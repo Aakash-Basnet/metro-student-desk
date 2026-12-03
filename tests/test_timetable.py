@@ -147,3 +147,33 @@ def test_own_exams_and_events(app, client):
     assert b'Databases retake exam' in client.get('/classes').data
     client.post('/classes/own/delete', data={'uid': rows[1]['uid']})
     assert query("SELECT COUNT(*) AS n FROM lessons WHERE uid LIKE 'own:%'", one=True)['n'] == 1
+
+
+def test_a_lesson_with_a_new_id_is_not_cancelled(app):
+    """The feed renumbers a lesson (or two links carry it): same course, same start and end is the same lesson. It is
+    neither cancelled nor shown twice, and an old false "cancelled" is cleaned up."""
+    d = clock.today() + timedelta(days=2)
+    timetable.apply(ical.parse(ics([('old1', stamp(d, '09:00'), stamp(d, '12:00'), 'Databases TX00EY22-3015', 'MPC5022')]),
+                               'Europe/Helsinki'))
+    renumbered = ics([('new1', stamp(d, '09:00'), stamp(d, '12:00'), 'Databases TX00EY22-3015', 'MPC5022'),
+                      ('new2', stamp(d, '09:00'), stamp(d, '12:00'), 'Databases TX00EY22-3015', 'MPC5022')])
+    r = timetable.apply(ical.parse(renumbered, 'Europe/Helsinki'))
+    assert r['removed'] == 0
+    rows = query('SELECT * FROM lessons')
+    assert len(rows) == 1 and rows[0]['status'] == 'active' and rows[0]['note'] in (None, '')
+    assert timetable.recent_changes() == []
+
+
+def test_old_steps_leave_today_once_the_deadline_passed(app):
+    from metro.ai import tasks
+    from metro.db import execute
+    now, today = clock.now(), clock.today()
+    execute("INSERT INTO assignments (id, external_id, source, title, course_code, due, status, created_at) VALUES (1, 't:1', 'demo', 'Old essay', 'TX1', ?, 'open', '2026-01-01')",
+            (clock.iso(now - timedelta(days=10)),))
+    execute("INSERT INTO assignments (id, external_id, source, title, course_code, due, status, created_at) VALUES (2, 't:2', 'demo', 'Report', 'TX2', ?, 'open', '2026-01-01')",
+            (clock.iso(now + timedelta(days=3)),))
+    for aid, title in ((1, 'Outline the essay'), (2, 'Draft the report')):
+        execute("INSERT INTO tasks (assignment_id, kind, title, on_date, done, created_at) VALUES (?, 'step', ?, ?, 0, '2026-01-01')",
+                (aid, title, (today - timedelta(days=2)).isoformat()))
+    shown = [t['title'] for t in tasks.tasks_for(today)]
+    assert shown == ['Draft the report']                     # still due: its late step shows; the old one does not

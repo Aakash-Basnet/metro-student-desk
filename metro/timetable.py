@@ -104,6 +104,10 @@ def apply(events, cancel_missing=True):
     start, end = now - timedelta(days=1), now + timedelta(days=60)
     feed = [e for e in events if e['timed'] and not e['cancelled'] and e['end'] > e['start']
             and e['end'] > start and e['start'] < end]
+    one = {}                                  # one lesson per course and time, even when two links carry it
+    for e in sorted(feed, key=lambda e: e['uid']):
+        one.setdefault(((split_title(e['summary'])[1] or split_title(e['summary'])[0]), e['start'], e['end']), e)
+    feed = list(one.values())
     have = {r['uid']: r for r in query('SELECT * FROM lessons WHERE start < ? AND end > ?',
                                        (clock.iso(end), clock.iso(start)))}
     seen = set()
@@ -136,10 +140,15 @@ def apply(events, cancel_missing=True):
             )
         if code:
             courses.upsert(courses.base_code(code), title, 'timetable')
+    # the same lesson under a new id (the feed renumbered it, or two links carry it): same course, same start and end
+    fresh = {((split_title(e['summary'])[1] or split_title(e['summary'])[0]), clock.iso(e['start']), clock.iso(e['end'])) for e in feed}
     for uid, row in have.items():
-        if not cancel_missing or uid.startswith('own:'):
+        if not cancel_missing or uid.startswith('own:') or uid in seen:
             continue                          # own exams and events are never cancelled by a feed
-        if uid not in seen and row['status'] == 'active' and clock.parse(row['end']) > now:
+        if ((row['code'] or row['title']), row['start'], row['end']) in fresh:
+            execute('DELETE FROM lessons WHERE uid = ?', (uid,))     # not cancelled: it is still there, under its new id
+            continue
+        if row['status'] == 'active' and clock.parse(row['end']) > now:
             execute("UPDATE lessons SET status = 'removed', note = 'cancelled', note_at = ? WHERE uid = ?",
                     (now_iso(), uid))
             removed += 1
