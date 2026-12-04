@@ -2,9 +2,9 @@
 
 [![tests](https://github.com/Aakash-Basnet/metro-student-desk/actions/workflows/tests.yml/badge.svg)](https://github.com/Aakash-Basnet/metro-student-desk/actions/workflows/tests.yml)
 
-**A local AI that helps Metropolia students graduate on time.** It advises which courses to sign up for before the signup
-closes, so the year stays on pace for 55 credits; it plans each deadline into daily work; and it answers school questions
-with sources. **The code checks every answer.**
+**A Flask app with a local AI that helps Metropolia students stay on track.** It plans every deadline into daily work
+around the lessons, answers school questions from Metropolia's own pages with sources, and advises which courses to take,
+with the year checked against 55 credits. **The code checks every answer.**
 
 Built with Flask, it puts the timetable, the deadlines, the study record and the school's services in one place.
 
@@ -16,7 +16,7 @@ Built with Flask, it puts the timetable, the deadlines, the study record and the
 
 | | |
 | --- | --- |
-| **The problem** | Students graduate late, and the decisions behind it are left to them: which courses to take, when to do the work, where a rule is written. The information for each is spread over separate systems. |
+| **The problem** | What a student needs exists, but it is spread over many systems and emails, and it is the same for every student. Turning it into a plan, an answer or a course choice is left to the student. |
 | **What the AI does** | Advises next semester's courses and checks the year against 55 credits; plans every deadline into steps and says what to study today; answers school questions from the school's pages, with sources; an assistant that answers and acts across all of it. |
 | **Why it can be trusted** | The code checks everything the model returns: the rules, the dates, the course picks, the citations. A wrong answer falls back to plain rules. |
 | **Measured** | Helpdesk: on about 260 real Metropolia pages, the right page in the top 3 for 27 of 28 questions, 30 of 30 more, and 21 of 24 kept untouched for the final check. Assistant: 34 of 35 test questions, median 2.4 s. 130 automated tests, run on Ubuntu after every push. |
@@ -26,23 +26,21 @@ Built with Flask, it puts the timetable, the deadlines, the study record and the
 
 ## The problem
 
-**Students graduate late, and the decisions that cause it are left to them.** Before building anything I went through what a
-Metropolia student uses, logged in as one: OMA (Peppi), Moodle, Lukkarikone, Tuudo, the Student's Guide, the library guides and
-the IT wiki. Each shows its own part, and none helps with the decisions. Three stood out:
+I started from the student's side: logged in as a Metropolia student, I went through OMA (Peppi), Moodle, Lukkarikone,
+Tuudo, the Student's Guide, the library guides and the IT wiki. What a student needs exists, but it is spread over these
+systems and the emails, and it is the same for every student. Three things stood out:
 
-1. **Choosing courses.** The study plan lists courses, but not all of them are offered each semester. One semester had about
-   125 implementations, and the spring signup is open for two weeks (1–15 December). A missed signup or a poor choice costs a
-   semester, and nothing says the year is heading for 35 of 55 credits until it is over.
-   → **The registration advisor and the 55-credit check.**
-2. **Planning the work.** Deadlines sit on a separate Moodle page per course, and turning them into a plan is left to the
-   student, so a heavy week is seen too late.
+1. **Planning the work.** Deadlines sit on a separate Moodle page per course, and nothing turns them into a plan around the
+   student's lessons, so a heavy week is seen too late.
    → **A plan for every deadline, a four-week look ahead and what to study today.**
-3. **Finding the rules.** The answers are spread over the guide, the library and the IT pages, and staff answer the same
-   questions again and again.
-   → **Metro Helpdesk: answers from the school's own pages, with the source, or "I could not find it".**
+2. **Finding the rules.** The answers are spread over the Student's Guide, the library and the IT pages.
+   → **Metro Helpdesk: the answer from the school's own page, with the link, or "I could not find it".**
+3. **Choosing courses.** OMA lists what to enroll in and the credits so far, the same way for every student. Which courses
+   fit this student's plan, and whether the year will reach 55 credits, is left to the student.
+   → **The registration advisor and the 55-credit check.**
 
-Under all three, the information is in many places. Metro brings the timetable, the deadlines, the courses, the study record
-and the school's pages into one place, and the AI works on that.
+Metro brings the timetable, the deadlines, the courses, the study record and the school's pages into one place, and the AI
+works on the student's own data.
 
 <details>
 <summary><b>All 14 problems it solves, as a student meets them</b></summary>
@@ -60,7 +58,7 @@ until Metropolia allows reading OMA.
 | 6 | I see a heavy week too late | The next four weeks and how full each one is, from the AI plans' time estimates | ✔ |
 | 7 | The rules and services are hard to find | Metro Helpdesk answers with its sources, and says when it cannot verify | ✔ |
 | 8 | A course is hard to turn into a study path | A study roadmap: stages, outcomes, what builds on what | ✔ |
-| 9 | I might miss a signup or choose the wrong courses | The registration advisor: every course checked, picks with a reason and a signup deadline | ✔ |
+| 9 | Which courses fit my plan is left to me | The registration advisor: every course checked, picks with a reason and a signup deadline | ✔ |
 | 10 | I do not know my year is falling behind until it is over | The year against 55 credits, in December while the signup is still open | ✔ |
 | 11 | My degree progress is unclear | The credits still missing per module | |
 | 12 | My OMA record sits in its own place | The From OMA view: now, next, grades, what is left | |
@@ -118,7 +116,7 @@ page. Every miss left is traced: overview pages (one mostly phone numbers, one a
 one question the small embedding model does not link to its page. On the 22 demo pages: 27–28 of 28. A reranker was
 measured too and left off.
 
-**What testing caught.** Testing and using the app found 25 faults. Six of them:
+**What testing caught.** Testing and using the app found 25 faults, each fixed. Six of them:
 
 | Found | Now |
 | --- | --- |
@@ -129,7 +127,7 @@ measured too and left off.
 | "What should I learn next?" started building a new roadmap | A question never changes anything; actions run only when asked for |
 | The advisor's picks left the year 2 credits short | The check tries every set of courses that fits and fills the room |
 
-All of them, and the decisions behind the build: [DEVELOPMENT.md](DEVELOPMENT.md).
+How it was tested, and more of what it found: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Screenshots
 
