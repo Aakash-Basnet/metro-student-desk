@@ -11,6 +11,16 @@ def test_every_page_renders(app, client):
     assert b'Databases exam' in client.get('/assignments').data
 
 
+def _class_day():
+    """The demo has classes Monday to Friday: 'tomorrow' when that is a weekday, else Monday, so the tests pass on any day.
+    -> (what the student asks, the day's label, how the first line names it)"""
+    from datetime import timedelta
+    from metro import clock
+    if (clock.today() + timedelta(days=1)).weekday() < 5:
+        return 'tomorrow', 'Tomorrow', ' tomorrow'
+    return 'monday', 'Monday', ' on Monday'
+
+
 def test_tick_an_assignment(app, client):
     seed_demo()
     a = query("SELECT * FROM assignments WHERE status = 'open' LIMIT 1", one=True)
@@ -64,8 +74,9 @@ def test_bot_answers_come_as_organised_cards(app):
     assert all(it['url'].startswith('/assignments#a-') for g in card['groups'] for it in g['items'])
     late = card['groups'][0]['items'][0]
     assert late['tag_cls'] == 'late' and late['title'] == 'Reflection essay, sprint 1'
-    cls = blocks.build('classes', {}, bot.run_tool('classes', {'date': 'tomorrow'}))
-    assert cls['groups'][0]['label'].startswith('Tomorrow') and cls['groups'][0]['items'][0]['time']
+    ask, label, _ = _class_day()
+    cls = blocks.build('classes', {}, bot.run_tool('classes', {'date': ask}))
+    assert cls['groups'][0]['label'].startswith(label) and cls['groups'][0]['items'][0]['time']
     ok = blocks.build('add_reminder', {}, bot.run_tool('add_reminder', {'text': 'Book a room', 'date': 'friday'}))
     assert ok['type'] == 'confirm' and ok['ok'] and 'Book a room' in ok['text']
     assert blocks.build('search_knowledge', {}, {'found': False}) is None
@@ -183,10 +194,24 @@ def test_data_cards_get_a_first_line_from_the_code(app):
     card = blocks.build('deadlines', {'days': 7}, bot.run_tool('deadlines', {'days': 7}))
     line = blocks.code_lead([card])
     assert line.startswith(f"{card['count']} due soon: 1 late") and line.endswith('.')
-    cls = blocks.build('classes', {}, bot.run_tool('classes', {'date': 'tomorrow'}))
+    ask, _, named = _class_day()
+    cls = blocks.build('classes', {}, bot.run_tool('classes', {'date': ask}))
     lead = blocks.code_lead([cls])
-    assert ' tomorrow' in lead and 'on tomorrow' not in lead and ' in ' in lead      # a few classes: named, with the room
+    assert named in lead and 'on tomorrow' not in lead and ' in ' in lead      # a few classes: named, with the room
     assert blocks.code_lead([{'type': 'confirm', 'ok': True, 'text': 'x'}]) is None       # an action keeps the model's line
+
+
+def test_a_day_without_classes_is_said_plainly(app):
+    from datetime import timedelta
+    from metro import clock
+    from metro.ai import blocks
+    tomorrow = clock.today() + timedelta(days=1)
+    card = blocks.build('classes', {}, {'date': tomorrow.isoformat(), 'lessons': []})
+    assert card['empty'] == f"No classes tomorrow ({tomorrow.strftime('%d %b')})."
+    later = clock.today() + timedelta(days=4)
+    card = blocks.build('classes', {}, {'date': later.isoformat(), 'lessons': []})
+    assert card['empty'] == f"No classes on {later.strftime('%A')} ({later.strftime('%d %b')})."
+    assert blocks.code_lead([card]) == card['empty']
 
 
 def test_oma_record_is_a_marked_mock(client):

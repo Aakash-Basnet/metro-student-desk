@@ -45,7 +45,7 @@ locally from 29 November 2026; the repository starts at the first complete versi
 
 ## How it was tested
 
-1. **Automated tests:** 129 pytest tests with a fake model, so every run is the same; run on Ubuntu by GitHub Actions
+1. **Automated tests:** 130 pytest tests with a fake model, so every run is the same; run on Ubuntu by GitHub Actions
    after every push.
 2. **The assistant:** 35 fixed questions through the whole assistant. A pass needs the right tool **and** the right facts.
 3. **The Helpdesk:** three labelled question sets; each search method scored alone and combined (Recall@3, MRR). For each

@@ -28,6 +28,13 @@ def _day_label(iso):
     return f"{name} · {d.strftime('%d %b')}"
 
 
+def _no_classes(iso):
+    """'No classes tomorrow (06 Dec).', 'No classes on Saturday (13 Dec).'"""
+    name, date = _day_label(iso).split(' · ')
+    when = name.lower() if name in ('Today', 'Tomorrow') else f'on {name}'
+    return f"No classes {when} ({date})."
+
+
 def build(name, args, result):
     """The card for one tool call, or None (the knowledge search answers in text with its sources)."""
     if name == 'deadlines' and isinstance(result, list):
@@ -50,7 +57,7 @@ def build(name, args, result):
                   'url': f"/courses/{(l['code'] or '').split('-')[0]}" if l['code'] else ''} for l in result['lessons']]
         return {'type': 'groups', 'title': 'Classes', 'icon': 'calendar', 'cat': 'cat-class', 'count': len(items),
                 'groups': [{'label': _day_label(result['date']), 'cat': 'cat-class', 'items': items}] if items else [],
-                'empty': f"No classes on {_day_label(result['date'])}."}
+                'empty': _no_classes(result['date'])}
 
     if name == 'study_today' and isinstance(result, dict):
         items = [{'title': it.get('title', ''), 'sub': it.get('why', ''), 'right': f"{it.get('minutes', '')} min"}
