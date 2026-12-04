@@ -3,11 +3,22 @@
 How Metro Study Desk was built: the decisions, how it was tested, what testing found and what was measured. Developed
 locally from 29 November 2026; the repository starts at the first complete version.
 
-## The idea
+## The problem and the solution
 
-- The university part of a larger personal project, rebuilt as a standalone app for any Metropolia student.
-- The starting point: the information exists but is scattered, and the decisions (which courses, when to work, where a
-  rule is written) are left to the student. The AI went where those decisions are.
+I started from the student's side: logged in as a Metropolia student, I went through OMA (Peppi), Moodle, Lukkarikone,
+Tuudo, the Student's Guide, the library guides and the IT wiki. What a student needs exists, but it is spread over these
+systems and the emails, and it is the same for every student. Connecting it to one's own timetable, deadlines and study
+path is left to the student.
+
+1. **Planning the work.** Deadlines sit on a separate Moodle page per course; nothing turns them into a plan around the
+   student's lessons.
+   → **A plan for every deadline:** 2–5 dated steps around the lessons, reminders, a four-week look ahead and what to
+   study today.
+2. **Finding answers.** The rules and services are spread over the Student's Guide, the library and the IT pages.
+   → **Metro Helpdesk:** the answer from the school's own page with the link, or "I could not find it".
+3. **Making it personal.** OMA lists what to enroll in and the credits so far, the same way for every student.
+   → **The registration advisor:** picks with a reason for this student, and the year against 55 credits with the chosen
+   courses (on a mock of OMA until reading it is allowed).
 
 ## The order it was built in
 
@@ -20,8 +31,7 @@ locally from 29 November 2026; the repository starts at the first complete versi
 5. **Metro Helpdesk:** hybrid retrieval-augmented generation over student-service pages, with an evaluation set.
 6. **The rest:** the degree programme, quick notes, timed reminders, the demo in its own database.
 7. **The OMA mock:** reading OMA waits for Metropolia's permission, so the Degree page shows a made-up student's record.
-8. **The registration advisor and the 55-credit check:** after going through Metropolia's pages and my own OMA, the clearest
-   place for AI to do the core work.
+8. **The registration advisor and the 55-credit check:** the AI on the student's own study record.
 
 ## Decisions
 
@@ -33,10 +43,13 @@ locally from 29 November 2026; the repository starts at the first complete versi
   - The curricula site answers automated readers with a browser check: left out, not worked around.
 - **A local model, not a cloud API.** The data is personal, so nothing leaves the computer. The cost: a smaller, less
   accurate model.
+- **Ollama runs only with the app.** It starts with the app and closes on exit with its model runners, so no memory is
+  left held.
 - **The code decides, the model words.** Rules, dates, picks and sources are code; the model plans, chooses among what is
   possible and writes. Every AI output is checked before it is saved; every feature has a plain-rules fallback.
-- **Hybrid search.** Questions mix exact terms ("MFA", "OMA") with meaning ("I can't concentrate"): keyword search for the
-  first, vectors for the second, merged by reciprocal rank fusion.
+- **Hybrid search.** Questions mix exact terms ("MFA", "OMA") with meaning ("I can't concentrate"): keyword search (SQLite FTS5)
+  for the first, vectors (bge-m3, FAISS) for the second, merged by reciprocal rank fusion. A test checks FAISS against
+  plain cosine.
 - **Measure on questions the tuning never saw.** Settings chosen on 58 labelled questions, then checked once on 24 written
   afterwards. Tuning until the first 28 all pass would only fit the test.
 - **Calendar links, not the Moodle token:** every student can make one. The token code stays, switched off.
@@ -45,8 +58,10 @@ locally from 29 November 2026; the repository starts at the first complete versi
 
 ## How it was tested
 
-1. **Automated tests:** 130 pytest tests with a fake model, so every run is the same; run on Ubuntu by GitHub Actions
-   after every push.
+1. **Automated tests:** 130 pytest tests with a fake model, so every run is the same: the calendars and the sync, the
+   date checks on AI plans, the roadmap, the Helpdesk pipeline, the advisor, the assistant's tools, the login and the
+   pages. Run on Ubuntu by GitHub Actions after every push. Every page also checked by hand in both themes, with and
+   without the model.
 2. **The assistant:** 35 fixed questions through the whole assistant. A pass needs the right tool **and** the right facts.
 3. **The Helpdesk:** three labelled question sets; each search method scored alone and combined (Recall@3, MRR). For each
    miss: where the right page ranked in each search, and why.
@@ -115,14 +130,29 @@ locally from 29 November 2026; the repository starts at the first complete versi
 **The assistant:** 34 of 35, median 2.4 s; the miss was the test's own wording check. A small model varies, so a single
 run can miss one.
 
+**Change checks:** about 1 s when nothing changed (the sitemap says which pages did), against about 10 minutes for a full
+read.
+
 ## Tried and dropped
 
 - **Reranking by the local model** (it orders the top 15 passages): one more right page in the top 3, but the best page
   moved down more often (MRR 0.79 → 0.74), and one more model call per question. Off.
 - **A roadmap tree that only repeated the topic order:** a separate pass now asks which earlier topics each one builds on.
 
-## Still open
+## What is next: the backlog
 
-- OMA and the Moodle token, depending on Metropolia's answer.
-- More of Metropolia's pages for the Helpdesk: the main website and the Finnish pages.
-- Feedback from other students.
+By priority (value to the student):
+
+| Priority | Item | Why | Depends on |
+| --- | --- | --- | --- |
+| 1 | The real OMA record for the advisor and the 55-credit check; the Moodle token for hand-in status | The advisor runs on a mock; the calendar link cannot say an assignment was handed in | Metropolia's answer |
+| 2 | Intensive courses matched to the student's interests and study path | The course lists and emails are the same for every student | The OMA record |
+| 3 | More of Metropolia's pages: the rest of the IT wiki, the main website, the Finnish pages | The misses left include pages not read | — |
+| 4 | Feedback from other students | Tested by one student so far | — |
+| 5 | A phone companion: today's classes and deadlines, reminders as notifications | Reminders reach the student away from the computer | — |
+
+Planned in two-week sprints, in the order that is possible now:
+
+- **Sprint 1:** student feedback (4) and more pages (3), measured on the same question sets.
+- **Sprint 2:** intensive courses matched to interests and study path (2), first on the mock.
+- **Sprint 3:** the real OMA record (1) once allowed; then the phone companion (5).
