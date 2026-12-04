@@ -153,6 +153,8 @@ By priority (value to the student):
 
 Planned in two-week sprints, in the order that is possible now:
 
-- **Sprint 1:** student feedback (4) and more pages (3), measured on the same question sets.
-- **Sprint 2:** intensive courses matched to interests and study path (2), first on the mock.
-- **Sprint 3:** the real OMA record (1) once allowed; then the phone companion (5).
+| Sprint | Items (priority) | How |
+| --- | --- | --- |
+| 1 | Student feedback (4) and more pages (3) | Measured on the same question sets |
+| 2 | Intensive courses matched to interests and study path (2) | First on the mock |
+| 3 | The real OMA record (1), then the phone companion (5) | Once Metropolia allows reading OMA |
