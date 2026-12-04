@@ -1,15 +1,13 @@
 # Development log
 
-How Metro Study Desk was built, what was decided, and what testing found. It was developed locally as a prototype from
-29 November 2026; the repository starts at the first complete version.
+How Metro Study Desk was built: the decisions, how it was tested, what testing found and what was measured. Developed
+locally from 29 November 2026; the repository starts at the first complete version.
 
 ## The idea
 
-I was already building a larger personal project with a study-planning part. For this assignment I rebuilt only the
-university part as a new, standalone app for any Metropolia student. I plan to propose a thesis based on the larger project.
-
-The starting point was the student's side: the information exists but is scattered, and the decisions (which courses, when
-to work, where a rule is written) are left to the student. The AI went where those decisions are.
+- The university part of a larger personal project, rebuilt as a standalone app for any Metropolia student.
+- The starting point: the information exists but is scattered, and the decisions (which courses, when to work, where a
+  rule is written) are left to the student. The AI went where those decisions are.
 
 ## The order it was built in
 
@@ -27,62 +25,56 @@ to work, where a rule is written) are left to the student. The AI went where tho
 
 ## Decisions
 
-- **A local model, not a cloud API.** The data is personal, so nothing goes to an outside service. The cost is a smaller,
-  less accurate model, which led to the next decision.
-- **The code decides, the model words.** Dates, rules, picks and citable sources are code; the model plans, chooses among
-  what is possible and writes. Every AI output is checked before it is saved, and each feature has a plain-rules fallback.
-- **Hybrid search.** Student questions mix exact terms ("MFA", "OMA") with meaning ("I can't concentrate"): keyword search
-  for the first, vectors for the second, merged by reciprocal rank fusion.
-- **Measure on questions the tuning never saw.** The search settings were chosen on 58 labelled questions and then checked
-  on 24 more, written afterwards and kept untouched until then. Tuning until the first 28 all pass would only fit the test.
-- **Only official exports and public pages.** Personal data comes from the calendar links. The curricula site answers
-  automated readers with a browser check, so it is left out rather than worked around.
-- **Permission first.** I asked Metropolia Communications on 30 November 2026 about using its public pages; it allowed them on
-  3 December for a password-protected demo, refreshed frequently. So the demo became the open view and the real data moved
-  behind a login, the daily change check cannot be switched off, and a page not refreshed for a week is left out of answers.
-  Reading OMA and the Moodle token are still waiting for an answer, so they are mocked and off.
-- **Calendar links rather than the Moodle token:** every student can make a calendar link. The token code stays, switched off.
-- **Set up once, then just log in.** The password is set in Settings, and each link is pasted once (then only its state is
-  shown). After that, logging in shows everything. With a Metropolia sign-in for apps, the links would not be needed at all.
-- **Ollama starts with the app and closes with it.** The app starts Ollama when it is installed but not running, and closes
-  it on exit together with its model runners (on Windows through a job object, so even a closed window leaves nothing
-  running). Found the hard way: runners left behind by earlier runs once held about 30 GB of memory.
-- **Encrypted links:** they work like passwords, so they are encrypted at rest and never shown or logged in full.
-- **The advisor advises; the code decides what is possible.** The rules are code because they must be exact; the model chooses
-  and explains; a wrong answer falls back to plain rules. The student registers in OMA.
+- **Permission first.** Asked Metropolia Communications on 30 November 2026 about using its public pages; allowed on
+  3 December for a password-protected demo, refreshed frequently. Built to it:
+  - Metropolia's pages only behind the owner's login; the open view is a demo with made-up pages.
+  - Every source checked for changes daily; a page not refreshed for a week is left out of answers.
+  - OMA and the Moodle token wait for an answer: mocked and off.
+  - The curricula site answers automated readers with a browser check: left out, not worked around.
+- **A local model, not a cloud API.** The data is personal, so nothing leaves the computer. The cost: a smaller, less
+  accurate model.
+- **The code decides, the model words.** Rules, dates, picks and sources are code; the model plans, chooses among what is
+  possible and writes. Every AI output is checked before it is saved; every feature has a plain-rules fallback.
+- **Hybrid search.** Questions mix exact terms ("MFA", "OMA") with meaning ("I can't concentrate"): keyword search for the
+  first, vectors for the second, merged by reciprocal rank fusion.
+- **Measure on questions the tuning never saw.** Settings chosen on 58 labelled questions, then checked once on 24 written
+  afterwards. Tuning until the first 28 all pass would only fit the test.
+- **Calendar links, not the Moodle token:** every student can make one. The token code stays, switched off.
+- **Encrypted links:** they work like passwords. Encrypted with a key made on the student's own computer, kept out of git,
+  never shown or logged in full.
+
+## How it was tested
+
+1. **Automated tests:** 129 pytest tests with a fake model, so every run is the same; run on Ubuntu by GitHub Actions
+   after every push.
+2. **The assistant:** 35 fixed questions through the whole assistant. A pass needs the right tool **and** the right facts.
+3. **The Helpdesk:** three labelled question sets; each search method scored alone and combined (Recall@3, MRR). For each
+   miss: where the right page ranked in each search, and why.
+4. **Real use:** my own timetable and deadlines every day, on a copy of my data, in the demo and the logged-in view.
+5. **The rule:** a failure is fixed in the code, never by changing or removing the question; a miss left is reported.
 
 ## What testing found
 
-Each was found by testing or by using the app, and fixed.
-
-**The app**
-- No lessons were found: one SQL query had its parameters in the wrong order.
-- The AI overloaded one day (about 11 hours on a Monday): plans now see each day's lessons and the other plans.
+**The AI plans**
+- One day got about 11 hours of work: plans now see each day's lessons and the other plans.
 - "Friday" became a past date: weekdays and relative dates are worked out by the code.
+- A reminder said Tuesday for a Saturday: the model's dates and weekdays are taken out; the code writes them.
+- An exam plan invented chapter names: names the assignment does not give are removed.
+
+**The search**
+- One long page filled 7 of the top 10 places and pushed out the answer ("I feel overwhelmed, who can I talk to?"): each
+  search counts a page once, and a page card (title and headings) finds overview pages.
+
+**Real use**
+- Old plan steps stayed on Today after the deadline: late steps show only while the assignment is still due.
+- A renumbered lesson showed as cancelled: the same course at the same time is the same lesson.
 - A calendar link leaked into an error message: errors are reduced to the reason.
-- An early demo filled the real database: the demo got its own database, and a cleanup command removes strays.
-- The vector store had fallen back to a plain scan: FAISS is now always used, and a test checks it against plain cosine.
-- Using it with my own data: old plan steps stayed on Today long after their deadline (the calendar export cannot say an
-  assignment was handed in): late steps now show only while the assignment is still due.
-- A lesson the timetable renumbered showed as cancelled while it was still on the week: the same course at the same time
-  is now the same lesson, and two links carrying it show it once.
-- A first read of Metropolia's pages cut off by a restart showed "5 of 23" forever and never went on: the page now says
-  it was interrupted, and the background check reads the rest by itself.
-- Behind the login the Helpdesk evaluation still used the demo's answer key, so it scored real pages against demo pages
-  (7 of 28): each data set now has its own key.
-- The demo's own database still held Metropolia's pages and chat answers quoting them, from an early version: they were never
-  searched, but the open view listed them. The demo now removes them by itself.
-- Searching passage by passage, one long page could fill seven of the top ten places, and the page that answered was
-  pushed out ("I feel overwhelmed, who can I talk to?"). The searches now count each page once, at its best passage, and a
-  page card (title and headings) finds overview pages whose passages are lists of services or links.
-- The evaluation ran inside the page request: with the local AI, minutes of a waiting browser. It now runs in the background
-  with its progress, and a question whose page is not read yet is listed apart instead of counted as a miss.
 
 **The assistant** (the 35-question test set and questions in a student's own words)
 - "When is my next exam?" searched the guide pages: clear data questions go to their own tool first.
 - "How many credits do I still need?" got the sum wrong: numbers in answers are written by the code.
 - It said it had moved a reminder when it had not: a claimed action without a successful tool call is replaced.
-- "Summarise my week" made up rooms: several tools can run for one question, and the first lines come from the data.
+- "Summarise my week" made up rooms: the first lines come from the data.
 - "What should I learn next?" started building a roadmap: a question never changes anything.
 - A follow-up ("and next week?") invented an exam, and a reminder was set for it: follow-ups are completed from the earlier
   question, and dates with no tool behind them are replaced.
@@ -96,11 +88,6 @@ Each was found by testing or by using the app, and fixed.
 - A 3-credit pick left the year 2 credits short: the check tries every set of courses that fits and keeps the fullest, with as
   many of the model's picks as fit. Four runs with the real model: 55 of 55.
 
-**The demo**
-- It answered from Metropolia's pages left in its store: the search never uses them without the owner's login.
-- The other way round: behind the login, demo pages left in my own database were still searched, so the evaluation
-  scored them (27 of 28 for every method). Behind the login only Metropolia's real pages and my own data are used.
-
 ## What was measured
 
 **Metro Helpdesk**, about 260 real Metropolia pages, Recall@3 (the right page in the top 3) and MRR. The first 28 questions:
@@ -112,32 +99,27 @@ Each was found by testing or by using the app, and fixed.
 | Hybrid | 25 / 28 (0.836) | 26 / 28 (0.858) |
 | Hybrid + HyDE (used) | 24 / 28 (0.829) | **27 / 28 (0.888)** |
 
-Hybrid + HyDE on the other two sets: 30 more questions 29 → 30 (MRR 0.85 → 0.89); 24 untouched questions 21 → 21 (MRR 0.75
-→ 0.82). Before and after were measured on the same copy of the pages (read on 3 December). "After" is pages fused once
-each, a page card per page, a larger pool (60 passages a search), keyword search at half a vote and k = 10 in the fusion.
-Every miss left is traced: an overview page that is mostly phone numbers, a page of links to wiki pages not read (the
-crawler stops at 40 wiki pages), OMA's page of ten services, and "who can I talk to" for a page that says "someone to
-listen" (the small embedding model does not link them).
+| Set (Hybrid + HyDE) | Before | After |
+| --- | --- | --- |
+| 30 more | 29 (0.85) | **30** (0.89) |
+| 24 untouched | 21 (0.75) | 21 (**0.82**) |
 
-On the 22 demo pages all methods reach 27–28 of 28: a small, clean set shows the pipeline works, not that it is better.
+- Same copy of the pages (read 3 December) for before and after.
+- The gain: fusing by page, and a page card per page. The fusion settings (pool 60, keyword at half a vote, k = 10)
+  moved only ±1 question alone.
+- The sets are small: one question is about 4 points.
+- Misses left, each traced: a page mostly phone numbers; a page of links to wiki pages not read (the crawler stops at 40);
+  OMA's page of ten services; "who can I talk to" for a page that says "someone to listen".
+- On the 22 demo pages: 27–28 of 28. A small, clean set shows the pipeline works, not that it is better.
 
-**The assistant:** the test set grew with the app, from 24 questions to 35; the latest run passed 34 of 35 (the miss was the
-test's own wording check), median 2.4 s. A small model does not answer the same way every time, so a single run can miss one.
-
-**Change checks:** about a second when nothing changed (the sitemap says which pages did), against about ten minutes for a full read.
+**The assistant:** 34 of 35, median 2.4 s; the miss was the test's own wording check. A small model varies, so a single
+run can miss one.
 
 ## Tried and dropped
 
-- **A reranker:** one more right page in the top 3, but many first answers pushed down (MRR 0.79 → 0.74). Off.
-- **Fusion settings alone** (pool, k, the keyword's vote): ±1 question on each set, not the cause. Fusing by page and the
-  page card were.
+- **Reranking by the local model** (it orders the top 15 passages): one more right page in the top 3, but the best page
+  moved down more often (MRR 0.79 → 0.74), and one more model call per question. Off.
 - **A roadmap tree that only repeated the topic order:** a separate pass now asks which earlier topics each one builds on.
-
-## Testing
-
-129 pytest tests, run on Ubuntu by GitHub Actions after every push: the calendars and the sync, the date checks on AI plans
-(with a fake model), the roadmap, the Helpdesk pipeline, the advisor, the assistant's tools, the login and the pages. Every
-page was also checked by hand in both themes, with and without the model.
 
 ## Still open
 
