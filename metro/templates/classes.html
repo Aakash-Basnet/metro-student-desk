@@ -16,7 +16,7 @@
         {% for l in ls %}
           <a class="lesson {{ 'exam-l' if 'exam' in l.title|lower }}" href="{{ url_for('main.course', code=l.code.split('-')[0]) }}">
             <span class="t">{{ l.start | when('%H:%M') }} – {{ l.end | when('%H:%M') }}</span><br>{{ l.title }}
-            <span class="sub">{{ l.location }}</span>{% if l.note %}<span class="tag soon">{{ l.note }}</span>{% endif %}</a>
+            <span class="sub">{{ l.location }}</span>{% if l.note %}<span class="tag soon">{{ l.note | lesson_note(l.start) }}</span>{% endif %}</a>
         {% else %}<small class="muted">No classes</small>{% endfor %}
       </div>
     {% endfor %}

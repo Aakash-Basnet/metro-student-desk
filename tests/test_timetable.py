@@ -2,7 +2,7 @@ from datetime import timedelta
 
 import pytest
 
-from metro import clock, ical, timetable
+from metro import clock, filters, ical, timetable
 from metro.db import query
 
 
@@ -42,6 +42,13 @@ def test_import_moves_and_cancels(app):
     assert r['moved'] == 1 and r['removed'] == 1
     assert query("SELECT note FROM lessons WHERE uid = 'a1'", one=True)['note'].startswith('moved from')
     assert query("SELECT status FROM lessons WHERE uid = 'a2'", one=True)['status'] == 'removed'
+
+    # on the pages, a lesson moved within the same day names only the old time
+    start = query("SELECT start FROM lessons WHERE uid = 'a1'", one=True)['start']
+    same_day = 'moved from ' + clock.local(start).strftime('%a %d %b') + ' 09:00'
+    assert filters.lesson_note(same_day, start) == 'moved from 09:00'
+    assert filters.lesson_note('moved from Mon 01 Jan 09:00', start) == 'moved from Mon 01 Jan 09:00'
+    assert filters.lesson_note('cancelled', start) == 'cancelled'
 
 
 def test_not_a_calendar(app):

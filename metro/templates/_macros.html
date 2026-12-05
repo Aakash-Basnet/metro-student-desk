@@ -20,7 +20,7 @@
     <span class="time">{{ l.start | when('%H:%M') }} – {{ l.end | when('%H:%M') }}</span>
     <span class="grow"><a href="{{ url_for('main.course', code=l.code.split('-')[0]) }}">{{ l.title }}</a>
       <span class="sub">{{ l.location or 'No room' }}{% if l.online %} · online{% endif %} · <span class="code">{{ l.code }}</span></span></span>
-    {% if l.note %}<span class="tag soon">{{ l.note }}</span>{% endif %}
+    {% if l.note %}<span class="tag soon">{{ l.note | lesson_note(l.start) }}</span>{% endif %}
   </li>
 {%- endmacro %}
 

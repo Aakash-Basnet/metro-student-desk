@@ -16,13 +16,13 @@
         <p class="omc-line">{{ icon('calendar', 'sm') }} {{ c.offer.start }} – {{ c.offer.end }} · {{ c.offer.language }}{% if c.offer.language == 'Finnish' %} only{% endif %}{% if c.offer.seats %} · {{ c.offer.seats }} seats{% endif %}</p>
         {% if c.offer.signup_to %}<p class="omc-line soon">{{ icon('clock', 'sm') }} Signup until {{ c.offer.signup_to }} (in {{ c.offer.closes_in }} days)</p>{% endif %}
       {% endif %}
-      {% if c.parts %}
-        <table class="omc-parts"><thead><tr><th>Part</th><th class="num">cr</th><th>Teacher</th><th>Date</th><th class="num">Grade</th></tr></thead><tbody>
-          {% for p in c.parts %}<tr><td>{{ p.name }}</td><td class="num">{{ p.credits }}</td><td>{{ p.teacher }}</td><td>{{ p.date or '–' }}</td><td class="num"><b>{{ p.grade or '–' }}</b></td></tr>{% endfor %}
-        </tbody></table>
-      {% endif %}
     </div>
     <div class="omc-score">{% if c.grade %}<b>{{ c.grade }}</b><small>grade</small>{% else %}<span>{{ c.label }}</span>{% endif %}</div>
+    {% if c.parts %}
+      <table class="omc-parts"><thead><tr><th>Part</th><th class="num">cr</th><th>Teacher</th><th>Date</th><th class="num">Grade</th></tr></thead><tbody>
+        {% for p in c.parts %}<tr><td>{{ p.name }}</td><td class="num">{{ p.credits }}</td><td>{{ p.teacher }}</td><td>{{ p.date or '–' }}</td><td class="num"><b>{{ p.grade or '–' }}</b></td></tr>{% endfor %}
+      </tbody></table>
+    {% endif %}
   </article>
 {% endmacro %}
 

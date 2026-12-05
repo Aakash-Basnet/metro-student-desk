@@ -1,8 +1,8 @@
 {% from '_icons.html' import icon %}
 {% set ai_ok = ai.on and ai.running and ai.has_model %}
 {# THE ASSISTANT: a button in the bottom right of every page; it opens the chat over the page. #}
-<button type="button" class="ai-fab" id="ai-open" aria-controls="ai-panel" aria-expanded="false">
-  {{ icon('bot') }} Ask AI <span class="dot {{ 'ok' if ai_ok else 'warn' if ai.running else '' }}"></span>
+<button type="button" class="ai-fab" id="ai-open" title="Ask AI" aria-controls="ai-panel" aria-expanded="false">
+  {{ icon('bot') }} <span class="fab-label">Ask AI</span> <span class="dot {{ 'ok' if ai_ok else 'warn' if ai.running else '' }}"></span>
 </button>
 
 <section class="ai-panel" id="ai-panel" aria-label="AI assistant" data-history="{{ url_for('main.assistant_history') }}"

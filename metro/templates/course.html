@@ -14,7 +14,7 @@
   <div class="card-head"><div class="title">{{ icon('calendar') }}<div><span class="eyebrow">Next 7 days</span><h2>This week in this course</h2></div></div></div>
   <div class="week3">
     <div class="cat-class"><div class="group-label-sm">Lessons · {{ week.lessons | length }}</div>
-      {% for l in week.lessons %}<div class="w3-row"><b>{{ l.start | when('%a %d %b') }}</b> {{ l.start | when('%H:%M') }}–{{ l.end | when('%H:%M') }}<span class="sub">{{ l.location or 'No room' }}{% if l.note %} · {{ l.note }}{% endif %}</span></div>
+      {% for l in week.lessons %}<div class="w3-row"><b>{{ l.start | when('%a %d %b') }}</b> {{ l.start | when('%H:%M') }}–{{ l.end | when('%H:%M') }}<span class="sub">{{ l.location or 'No room' }}{% if l.note %} · {{ l.note | lesson_note(l.start) }}{% endif %}</span></div>
       {% else %}<p class="empty">No lessons this week.</p>{% endfor %}</div>
     <div class="cat-due"><div class="group-label-sm">Homework due · {{ week.due | length }}</div>
       {% for a in week.due %}<a class="w3-row" href="{{ url_for('main.assignments') }}#a-{{ a.id }}"><b>{{ a.title }}</b><span class="sub">{{ a.due | when }} · {{ a.days_left | rel }}</span></a>
@@ -77,7 +77,7 @@
     <div class="card-head"><div class="title">{{ icon('calendar') }}<h2>Next lessons</h2></div></div>
     {% if lessons %}<ul class="rows">{% for l in lessons[:8] %}
       <li><span class="time">{{ l.start | when('%a %d %b') }}</span><span class="grow">{{ l.start | when('%H:%M') }} – {{ l.end | when('%H:%M') }}
-        <span class="sub">{{ l.location }}</span></span>{% if l.note %}<span class="tag soon">{{ l.note }}</span>{% endif %}</li>
+        <span class="sub">{{ l.location }}</span></span>{% if l.note %}<span class="tag soon">{{ l.note | lesson_note(l.start) }}</span>{% endif %}</li>
     {% endfor %}</ul>{% else %}{{ empty('No coming lessons in the timetable.', 'calendar') }}{% endif %}
   </section>
   {% if c.summary %}

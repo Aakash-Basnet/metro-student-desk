@@ -154,7 +154,7 @@
             <span class="t">{{ l.start | when('%H:%M') }}<small class="muted">{{ l.end | when('%H:%M') }}</small></span>
             <span style="min-width:0"><a href="{{ url_for('main.course', code=l.code.split('-')[0]) }}">{{ l.title }}</a>
               <span class="sub">{{ l.location or 'No room' }}{% if l.online %} · online{% endif %}</span></span>
-            {% if l.note %}<span class="tag soon">{{ l.note }}</span>{% endif %}
+            {% if l.note %}<span class="tag soon">{{ l.note | lesson_note(l.start) }}</span>{% endif %}
           </li>{% endfor %}</ul>
       {% endmacro %}
       {% if lessons %}{{ timeline(lessons) }}{% else %}{{ empty('No classes today.', 'calendar') }}{% endif %}
@@ -179,7 +179,7 @@
       <ul class="rows">{% for l in changes %}
         <li><span class="grow">{{ l.title }}
           <span class="sub">{% if l.note == 'cancelled' %}was {{ l.start | when }}{% else %}now {{ l.start | when }}{% endif %}</span>
-          <span class="tag {{ 'late' if l.note == 'cancelled' else 'soon' }}" style="margin-top:4px">{{ l.note }}</span></span></li>
+          <span class="tag {{ 'late' if l.note == 'cancelled' else 'soon' }}" style="margin-top:4px">{{ l.note | lesson_note(l.start) }}</span></span></li>
       {% endfor %}</ul>
     </section>
     {% endif %}

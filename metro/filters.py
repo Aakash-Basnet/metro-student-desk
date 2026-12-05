@@ -56,5 +56,15 @@ def until(dt):
     return f'in {int(s // 86400)} days'
 
 
+def lesson_note(note, start=None):
+    """A lesson's note, short: "moved from 10:00" when it moved within the same day, else as stored."""
+    if note and start and note.startswith('moved from '):
+        day_part = clock.local(start).strftime('%a %d %b')
+        if note[len('moved from '):].startswith(day_part + ' '):
+            return 'moved from ' + note[len('moved from ') + len(day_part) + 1:]
+    return note
+
+
 def register(app):
-    app.jinja_env.filters.update(when=when, rel=rel, day=day, left=clock.days_left, ago=ago, until=until)
+    app.jinja_env.filters.update(when=when, rel=rel, day=day, left=clock.days_left, ago=ago, until=until,
+                                 lesson_note=lesson_note)

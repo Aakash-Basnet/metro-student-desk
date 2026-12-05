@@ -196,6 +196,7 @@ ul.rows { list-style: none; margin: 0; padding: 0; }
 ul.rows > li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
 ul.rows > li:first-child { padding-top: 2px; }
 ul.rows > li:last-child { border-bottom: 0; padding-bottom: 0; }
+ul.rows > li > .tag { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: right; }
 .grow { flex: 1; min-width: 0; }
 .time { color: var(--muted); width: 104px; flex: none; font-variant-numeric: tabular-nums; font-size: 13px; }
 .sub { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
@@ -256,7 +257,9 @@ form.inline { display: inline; margin: 0; }
 input, select, textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 11px; font: inherit; width: 100%; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--mark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mark) 25%, transparent); }
 input[type=checkbox] { width: auto; accent-color: var(--primary); }
-input[type=file] { padding: 6px; }
+input[type=file] { padding: 6px; color: var(--muted); }
+input[type=file]::file-selector-button { margin-right: 10px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: 7px; padding: 5px 12px; font: inherit; font-weight: 560; cursor: pointer; }
+input[type=file]::file-selector-button:hover { border-color: var(--mark); }
 textarea { min-height: 130px; resize: vertical; }
 label { display: block; margin: 12px 0 5px; color: var(--muted); font-size: 12.5px; font-weight: 560; }
 .hint { color: var(--muted); font-size: 12.5px; margin-top: 5px; }
@@ -309,6 +312,7 @@ label { display: block; margin: 12px 0 5px; color: var(--muted); font-size: 12.5
 .lesson:hover { text-decoration: none; border-color: var(--border-strong); border-left-color: var(--c-class); }
 .lesson.exam-l { border-left-color: var(--c-exam); }
 .lesson .t { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.lesson .tag { display: inline-block; max-width: 100%; white-space: normal; line-height: 1.35; margin-top: 4px; }   /* a moved lesson's note stays inside the card */
 .bar-row { display: grid; grid-template-columns: 250px 1fr 110px; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .bar-row:last-child { border-bottom: 0; }
 .bar-track { position: relative; height: 12px; background: var(--surface-3); border-radius: 6px; }
@@ -601,9 +605,9 @@ a.focus-item:hover { text-decoration: none; border-color: var(--border-strong); 
 .diagram-fold summary { margin-top: 12px; }
 .flow { display: flex; flex-direction: column; gap: 6px; padding: 12px 0 4px; overflow-x: auto; }
 .lane-label { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
-.lane { display: flex; align-items: center; gap: 6px; min-width: max-content; }
-.fstack { display: flex; flex-direction: column; gap: 6px; }
-.fbox { border: 1.5px solid var(--border-strong); border-radius: 9px; padding: 7px 10px; background: var(--surface); font-size: 12px; font-weight: 650; line-height: 1.3; max-width: 190px; }
+.lane { display: flex; align-items: center; gap: 6px; min-width: 0; }   /* the boxes narrow to fit the card */
+.fstack { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 0 1 auto; }
+.fbox { border: 1.5px solid var(--border-strong); border-radius: 9px; padding: 7px 10px; background: var(--surface); font-size: 12px; font-weight: 650; line-height: 1.3; max-width: 190px; min-width: 0; flex: 0 1 auto; }
 .fbox small { display: block; font-weight: 500; color: var(--muted); font-size: 11px; margin-top: 2px; }
 .fbox.src, .fbox.q { border-color: var(--c-info); background: var(--c-info-bg); }
 .fbox.kw { border-color: var(--c-due); }
@@ -613,7 +617,7 @@ a.focus-item:hover { text-decoration: none; border-color: var(--border-strong); 
 .fbox.ai { border-color: var(--c-study); background: var(--c-study-bg); }
 .fbox.verify { border-color: var(--c-learn); background: var(--c-learn-bg); }   /* not "check": that is the tick box */
 .farrow { color: var(--muted); font-weight: 700; flex: none; }
-.hybrid { position: relative; display: flex; align-items: center; gap: 6px; padding: 18px 10px 10px; border: 2px dashed var(--primary); border-radius: 12px; background: var(--c-class-bg); }
+.hybrid { position: relative; min-width: 0; flex: 0 1 auto; display: flex; align-items: center; gap: 6px; padding: 18px 10px 10px; border: 2px dashed var(--primary); border-radius: 12px; background: var(--c-class-bg); }
 .hybrid-label { position: absolute; top: -9px; left: 10px; padding: 0 6px; background: var(--surface); color: var(--primary); font-size: 11px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
 
 /* degree programme: each group's credits, passed and running against what it needs */
@@ -677,7 +681,7 @@ a.w3-row:hover { text-decoration: none; color: var(--link); }
 .omc-score { min-width: 74px; align-self: start; text-align: center; padding: 8px 10px; border-radius: 10px; background: var(--st-bg); color: var(--st); display: flex; flex-direction: column; align-items: center; }
 .omc-score b { font-size: 26px; line-height: 1; font-weight: 800; }
 .omc-score small { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; margin-top: 3px; }
-.omc-score span { font-size: 12px; font-weight: 700; line-height: 1.25; max-width: 96px; }
+.omc-score span { font-size: 12px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
 .omc-parts { width: 100%; margin-top: 10px; font-size: 12.5px; border-collapse: collapse; grid-column: 1 / -1; }
 .omc-parts th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--border); padding: 4px 6px 4px 0; }
 .omc-parts td { padding: 4px 6px 4px 0; border-bottom: 1px solid var(--border); }
@@ -726,3 +730,11 @@ a.w3-row:hover { text-decoration: none; color: var(--link); }
 .data-list .hint { margin: 0; }
 .data-list li.once { border-bottom: 0; padding-top: 0; }
 .data-list li.once form { flex: 1; margin: 0; }
+
+/* Ask AI on laptop widths: a round button in a gutter of its own, so it never covers the page */
+@media (min-width: 861px) and (max-width: 1699px) {
+  main { padding-right: 92px; }
+  .ai-fab { right: 20px; bottom: 20px; width: 54px; height: 54px; padding: 0; justify-content: center; gap: 0; }
+  .ai-fab .fab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ai-fab .dot { position: absolute; top: 9px; right: 9px; }
+}
