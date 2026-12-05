@@ -157,7 +157,7 @@ and OMA is a mock until Metropolia allows reading it). The plans, reminders, roa
 
 ## Quick start
 
-Needs Python 3.11 or newer and, for the AI, [Ollama](https://ollama.com).
+Needs Python 3.12 or newer and, for the AI, [Ollama](https://ollama.com).
 
 ```bash
 git clone https://github.com/Aakash-Basnet/metro-student-desk.git
