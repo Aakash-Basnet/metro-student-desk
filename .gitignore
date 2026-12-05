@@ -21,26 +21,6 @@ instance/
 .env.*
 secrets*
 
-# local tool settings
-CLAUDE.md
-CLAUDE.local.md
-.claude/
-.claude*
-*.claude.md
-.mcp.json
-.cursor/
-.aider*
-.copilot/
-
-# private notes and planning (kept on this computer only)
-Metro_Study_Desk_Documentation.docx
-PROJECT_NOTES.md
-MY_SOURCES.md
-PLAN.md
-INTERVIEW_PREP.md
-notes/
-import/
-
 # files kept beside the project that are not part of it
 metropolia-resources.md
 Color Hunt Palette*.png
